@@ -84,3 +84,11 @@ cd frontend
 SVR_API_UPSTREAM=http://127.0.0.1:8085 npm run build
 SVR_API_UPSTREAM=http://127.0.0.1:8085 npm run preview -- --host 127.0.0.1 --port 4175 --strictPort
 ```
+
+---
+
+## 4. Active Runtime Defaults & Console Layout
+
+- **Immutable STT (`SVR_TRANSCRIPT_EDIT_ENABLED=false`):** Cohere Arabic ASR (`cohere_gpu_int8`) is the sole transcript author. VoiceGate runs in `analyze_only` + 4-layer memory + MARBERTv2 classification adjudicator mode without altering ASR transcript text.
+- **Latency Target (`30,000 ms` / `30 s` p95):** Pipeline SLA and `high_p95_latency` alerting use `30 s` p95 (`20 s` Grafana early-warning line per ETSI EG 202 057-1), derived from Telecom Egypt / NTRA / ETSI / ITU standards and RTX 3050 6 GB runtime measurements ([ARCHITECTURE-AND-DEPLOYMENT.md](ARCHITECTURE-AND-DEPLOYMENT.md#L248-L262)).
+- **Console Views:** `/overview` shows **Overview** and **Analytics** only. Real-time 3-model telemetry (`Cohere Arabic ASR`, `MARBERTv2`, `VoiceGate`), Per-Field Macro-F1, and Release Quality Gates live on **Model Evaluation** (`/evaluation`).

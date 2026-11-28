@@ -2,8 +2,9 @@
 
 This file is for any AI coding agent opening the **Smart Voicemail Router (SVR)** repository on a new machine right after `git clone`. Follow these steps in order without guessing.
 
-- **Active Production Branch:** `hazem/svr-production-build`
+- **Active Production Branch:** `master` (synced with `hazem/svr-production-build`)
 - **Architecture & Deployment Spec:** [docs/ARCHITECTURE-AND-DEPLOYMENT.md](docs/ARCHITECTURE-AND-DEPLOYMENT.md)
+- **Local Accounts & Alternate Ports:** [docs/LOCAL-ACCOUNTS-AND-PORTS.md](docs/LOCAL-ACCOUNTS-AND-PORTS.md)
 - **Dataset & Governance Rules:** [docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md)
 
 ---
@@ -110,5 +111,6 @@ For an end-to-end voicemail smoke test, sign in at `http://localhost:3000` (`sup
 1. **Zero em dashes (`\u2014`) or en dashes (`\u2013`)** in source, config, or docs, and **zero empty `except: pass` blocks** in Python (enforced by `.github/workflows/ci.yml`).
 2. **Never touch `final/clean_training_test.csv` or `dataset/test/`** during setup, benchmarking, or smoke tests.
 3. **Never switch Whisper to `distil-large-v3`** (English-only) and **never re-add `initial_prompt`** to `WhisperSTTService` (causes prompt echoing on quiet audio); always pass `language="ar"` and use offline `silero-vad` with `CohereArabicSTTService`.
-4. **Keep `SVR_MARBERT_BACKEND=onnx`, `SVR_ONNX_MAX_RESIDENT_HEADS=2`, and `SVR_LOW_MEMORY_MODE=1` on 6 GB GPUs / 16 GB RAM** so STT + VoiceGate + ONNX never collide in VRAM or host RAM.
+4. **Keep `SVR_MARBERT_BACKEND=onnx`, `SVR_ONNX_MAX_RESIDENT_HEADS=2`, `SVR_LOW_MEMORY_MODE=1`, and `SVR_TRANSCRIPT_EDIT_ENABLED=false`** on 6 GB GPUs / 16 GB RAM so STT + VoiceGate + ONNX never collide in VRAM/RAM and Cohere Arabic ASR transcripts remain immutable (`analyze_only` + MARBERTv2 classification adjudicator).
 5. **Local-first LLM boundary:** Never configure external/cloud LLM endpoints; `OLLAMA_URL` must stay loopback (`127.0.0.1`) or internal Docker (`http://ollama:11434` with `SVR_ALLOW_DOCKER_OLLAMA=1`).
+6. **Latency SLA baseline:** Pipeline p95 SLA target is `30,000 ms` (`30 s`) per Telecom Egypt / NTRA / ETSI / ITU research ([docs/ARCHITECTURE-AND-DEPLOYMENT.md](docs/ARCHITECTURE-AND-DEPLOYMENT.md#L248-L262)).

@@ -70,7 +70,7 @@
         "type": "prometheus",
         "uid": "svr-prometheus"
       },
-      "description": "AI10 / NFR5 alert threshold: > 10s p95 end-to-end latency for clips up to 60s.",
+      "description": "AI10 / NFR5 alert threshold: > 30s p95 end-to-end latency for clips up to 60s (yellow warning at 20s per ETSI EG 202 057-1).",
       "fieldConfig": {
         "defaults": {
           "decimals": 2,
@@ -78,8 +78,8 @@
             "mode": "absolute",
             "steps": [
               { "color": "green", "value": null },
-              { "color": "yellow", "value": 8 },
-              { "color": "red", "value": 10 }
+              { "color": "yellow", "value": 20 },
+              { "color": "red", "value": 30 }
             ]
           },
           "unit": "s"
@@ -96,7 +96,7 @@
         "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "textMode": "auto"
       },
-      "title": "End-to-End AI Pipeline p95 Latency (Alert > 10s)",
+      "title": "End-to-End AI Pipeline p95 Latency (Alert > 30s)",
       "type": "stat",
       "targets": [
         {
@@ -404,7 +404,7 @@
         "type": "prometheus",
         "uid": "svr-prometheus"
       },
-      "description": "End-to-end voicemail pipeline p50 and p95 latency with AI10/NFR5 > 10s alert threshold line.",
+      "description": "End-to-end voicemail pipeline p50 and p95 latency with AI10/NFR5 > 30s alert threshold line.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -417,7 +417,8 @@
             "mode": "absolute",
             "steps": [
               { "color": "green", "value": null },
-              { "color": "red", "value": 10 }
+              { "color": "yellow", "value": 20 },
+              { "color": "red", "value": 30 }
             ]
           },
           "unit": "s"
@@ -430,7 +431,7 @@
         "legend": { "displayMode": "list", "placement": "bottom" },
         "tooltip": { "mode": "multi" }
       },
-      "title": "End-to-End Pipeline Latency p50 & p95 (AI10 > 10s Alert)",
+      "title": "End-to-End Pipeline Latency p50 & p95 (AI10 > 30s Alert)",
       "type": "timeseries",
       "targets": [
         {

@@ -662,3 +662,130 @@ def test_orchestrator_default_revokes_transcript_edits_and_preserves_cohere_text
         assert updated.transcript_verification_json["correction_applied"] is False
         assert updated.transcript_verification_json["changes"] == []
         assert updated.transcript_verification_json["backend_used"] == "analyze_only"
+
+
+def test_monitoring_summary_p95_latency_alert_uses_30s_target(
+    db_manager: DatabaseManager,
+    test_settings: Settings,
+) -> None:
+    from fastapi.testclient import TestClient
+    from svr_platform.api.main import PIPELINE_P95_LATENCY_TARGET_MS, create_app
+    from svr_platform.eval.cli import PRD_P95_LATENCY_TARGET_MS
+
+    assert PIPELINE_P95_LATENCY_TARGET_MS == 30000.0
+    assert PRD_P95_LATENCY_TARGET_MS == 30000.0
+
+    with db_manager.session_factory() as db:
+        org = db.query(Organization).first()
+        user = db.query(User).first()
+        assert org is not None and user is not None
+
+        vm1 = Voicemail(
+            organization_id=org.id,
+            file_name="calm_within_sla.wav",
+            file_path="unused_1.wav.enc",
+            format="wav",
+            size_bytes=1024,
+            duration_seconds=5.0,
+            sample_rate_hz=16000,
+            channels=1,
+            status=TicketStatus.READY.value,
+            idempotency_key="test-latency-25s",
+            content_sha256="a" * 64,
+            encrypted=True,
+            created_by=user.id,
+        )
+        db.add(vm1)
+        db.flush()
+        db.add(
+            Ticket(
+                voicemail_id=vm1.id,
+                organization_id=org.id,
+                status=TicketStatus.READY.value,
+                processing_ms=25000.0,
+                confidence=0.9,
+                complaint_category="balance_and_data",
+                needs_human_review=False,
+            )
+        )
+        db.commit()
+
+    app = create_app(settings=test_settings, db_manager=db_manager)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+        )
+        assert login.status_code == 200
+        res_ok = client.get("/api/monitoring/summary")
+        assert res_ok.status_code == 200
+        alerts_ok = res_ok.json()["alerts"]
+        assert not any(a["code"] == "high_p95_latency" for a in alerts_ok)
+
+        with db_manager.session_factory() as db:
+            org = db.query(Organization).first()
+            user = db.query(User).first()
+            assert org is not None and user is not None
+            vm2 = Voicemail(
+                organization_id=org.id,
+                file_name="frustrated_above_sla.wav",
+                file_path="unused_2.wav.enc",
+                format="wav",
+                size_bytes=1024,
+                duration_seconds=5.0,
+                sample_rate_hz=16000,
+                channels=1,
+                status=TicketStatus.READY.value,
+                idempotency_key="test-latency-32s",
+                content_sha256="b" * 64,
+                encrypted=True,
+                created_by=user.id,
+            )
+            db.add(vm2)
+            db.flush()
+            db.add(
+                Ticket(
+                    voicemail_id=vm2.id,
+                    organization_id=org.id,
+                    status=TicketStatus.READY.value,
+                    processing_ms=32000.0,
+                    confidence=0.9,
+                    complaint_category="balance_and_data",
+                    needs_human_review=False,
+                )
+            )
+            db.commit()
+
+        res_high = client.get("/api/monitoring/summary")
+        assert res_high.status_code == 200
+        alerts_high = res_high.json()["alerts"]
+        lat_alerts = [a for a in alerts_high if a["code"] == "high_p95_latency"]
+        assert len(lat_alerts) == 1
+        assert lat_alerts[0]["threshold"] == 30000.0
+        assert "30,000 ms (30 s)" in lat_alerts[0]["message"]
+
+
+def test_settings_propagates_marbert_and_low_memory_env_defaults(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import os
+
+    monkeypatch.delenv("SVR_MARBERT_BACKEND", raising=False)
+    monkeypatch.delenv("SVR_LOW_MEMORY_MODE", raising=False)
+    monkeypatch.delenv("SVR_ONNX_MAX_RESIDENT_HEADS", raising=False)
+
+    storage_dir = tmp_path / "storage"
+    Settings(
+        _env_file=None,
+        SVR_ENV="test",
+        DATABASE_URL=f"sqlite:///{(storage_dir / 'cfg.db').as_posix()}",
+        SVR_STORAGE_DIR=storage_dir,
+        SVR_MODELS_DIR=tmp_path / "models",
+        SVR_MARBERT_BACKEND="onnx",
+        SVR_LOW_MEMORY_MODE=True,
+        SVR_ONNX_MAX_RESIDENT_HEADS=2,
+    )
+    assert os.environ.get("SVR_MARBERT_BACKEND") == "onnx"
+    assert os.environ.get("SVR_LOW_MEMORY_MODE") == "1"
+    assert os.environ.get("SVR_ONNX_MAX_RESIDENT_HEADS") == "2"

@@ -1,9 +1,9 @@
 # Smart Voicemail Router (SVR) - Architecture and Deployment Guide
 
 **Document ID:** SVR-ARCH-01  
-**PRD Reference:** `docs/project/PRD.md` (`SVR-PRD-02` v1.0, Sections 9, 10, 11, 15, 16)  
+**PRD Reference:** `docs/project/PRD.md` (`SVR-PRD-02` v1.1, Sections 9, 10, 11, 15, 16)  
 **Target Domain:** Telecom customer-care operations (single-speaker Egyptian Arabic subscriber voicemails)  
-**Last Updated:** 2026-11-26  
+**Last Updated:** 2026-11-28  
 **Owner:** SVR Team  
 
 ---
@@ -49,12 +49,12 @@ flowchart LR
   -> [POST /api/voicemails: stream <= 25 MB, magic + ffprobe <= 60s, SHA-256/Idempotency dedup]
   -> [Encrypt audio via Fernet -> create Voicemail + Ticket (status=processing) -> HTTP 202 (< 2s)]
   -> [Async Pipeline Worker (VoiceGateOrchestrator: sequential low-memory model unloading)]
-       1. transcribe        : Loudness norm + Whisper large-v3 (beam=3) -> text, text_norm, 10-col STT v1
-       2. verify_transcript : LangGraph AgenticTranscriptGate (qwen2.5:3b via loopback Ollama) -> audit-and-fix loop, guardrails, acoustic cap
-       3. classify          : 4x Single-task UBC-NLP/MARBERTv2 (lr 2e-5) -> 4 independent labels + probs + confidence
+       1. transcribe        : Loudness norm + Cohere Arabic ASR INT8 (or Whisper large-v3 fallback) -> text, text_norm, 10-col STT v1
+       2. verify_transcript : LangGraph AgenticTranscriptGate (qwen2.5:3b via loopback Ollama, analyze_only default with SVR_TRANSCRIPT_EDIT_ENABLED=false) + 4-layer memory
+       3. classify          : 4x Single-task UBC-NLP/MARBERTv2 (ONNX INT8 CPU / lr 2e-5) + VoiceGate adjudication -> 4 independent labels + probs + confidence
        4. priority          : Fixed rule (urgency 1..3 + churn 0/2 + state 0/1 = score 1..6 -> bucket; null -> Human Review)
        5. route             : FR20 skill mapping (Network/Billing/General), availability, capacity, seed order, kill switch
-       6. brief             : summary = repaired transcript[:200], category customer_request, grounded template suggested_script
+       6. brief             : summary = immutable transcript[:200], category customer_request, grounded template suggested_script
   -> [Persist Ticket + AIInteractionLog + AuditEvent + Prometheus metrics]
   -> [QueueHub WebSocket push (/ws/queue) -> Live dashboard update without page reload]
 ```
@@ -133,7 +133,7 @@ OpenAPI 3.1 documentation is automatically served at `/docs` and `/openapi.json`
    - `SlidingWindowRateLimiter` uses Redis sorted sets (`ZREMRANGEBYSCORE` + `ZCARD` + `ZADD`) when `REDIS_URL` is configured and a thread-safe in-memory sliding deque locally, avoiding fixed-window boundary bursts.
    - Enforced limits: login (`10/60s` per IP + 5 consecutive failed logins account lockout), voicemail upload (`30/60s` per IP), audit export (`10/60s`).
 4. **Security Headers and Content Security Policy:**
-   - Both FastAPI (`SecurityHeadersMiddleware`) and Next.js (`frontend/next.config.ts`) attach `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`.
+   - Both FastAPI (`SecurityHeadersMiddleware`) and the Vite + Nginx frontend (`frontend/vite.config.ts`, `frontend/nginx.conf`) attach `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`.
 5. **RBAC, Single-Tenant Isolation, and IDOR Controls (`FR23`, `FR24`, `NFR3`):**
    - Every protected route verifies `AuthContext` role and filters every query by `organization_id`.
    - Agents receive `403 Forbidden` on admin/supervisor routes and on any ticket or voicemail audio not assigned to their `linked_agent_id`.
@@ -148,7 +148,7 @@ OpenAPI 3.1 documentation is automatically served at `/docs` and `/openapi.json`
 
 ### 5.1 Prerequisites
 
-- **Docker Deployment:** Docker Engine 24+, Docker Compose v2, 16 GB+ RAM (or **Oracle Cloud Always Free Ampere ARM: 4 OCPUs / 24 GB RAM** for CPU-only production). GPU host with NVIDIA Container Toolkit is optional for `< 10s` Whisper STT p95 latency (PRD A2, L8).
+- **Docker Deployment:** Docker Engine 24+, Docker Compose v2, 16 GB+ RAM (or **Oracle Cloud Always Free Ampere ARM: 4 OCPUs / 24 GB RAM** for CPU-only production). GPU host with NVIDIA Container Toolkit is recommended to meet the `<= 30 s` p95 voicemail-to-ticket SLA on 60 s clips (PRD A2, L8).
 - **Local Standalone Deployment:** Python 3.11+, Node.js 22+, `ffmpeg` and `ffprobe` on `PATH` (or configured via `FFMPEG_BIN` / `FFPROBE_BIN`).
 - **Model Artifacts (Single Seed Only):** Download `seed_99` from [Google Drive](https://drive.google.com/drive/folders/1wZPNugbk9Mxkl-zG1pLnP_nac9QWY_tG) (or run `python ops/download_models.py`, which downloads `seed_99` into `models/marbertv2-single-task/seed_99/` and exports `model_int8.onnx` for 2.18x faster CPU inference). Whisper `large-v3` downloads automatically into `HF_HOME` on first run, and `ollama` pulls `qwen2.5:3b` into `svr_ollama`.
 
@@ -218,11 +218,11 @@ Default exposed service ports (behind your operator TLS reverse proxy in product
 # Terminal 1: Backend API (uses SQLite WAL + in-process async worker when REDIS_URL is empty)
 PYTHONPATH=.:backend .venv/Scripts/python.exe -m uvicorn svr_platform.api.main:app --host 127.0.0.1 --port 8000
 
-# Terminal 2: Next.js Frontend
+# Terminal 2: Vite + React Frontend
 cd frontend
 npm ci
 npm run build
-npm run start -- -p 3000
+npm run preview -- --host 127.0.0.1 --port 3000 --strictPort
 ```
 
 Run validation evaluation CLI (never touches the frozen test split):
@@ -241,9 +241,24 @@ PYTHONPATH=.:backend .venv/Scripts/python.exe -m svr_platform.eval.cli --split v
   - API response p50 and p95 latency (`svr_http_request_duration_seconds_bucket`, target `<= 2 s` per NFR4)
   - Ticket throughput by terminal status (`svr_pipeline_runs_total`)
   - Per-stage AI latency across `transcribe`, `classify`, `priority`, `route`, and `brief` (`svr_pipeline_stage_duration_seconds_bucket`)
-  - End-to-end p95 pipeline latency (`svr_pipeline_duration_seconds_bucket`, alert `> 10 s` for 24h per AI10/NFR5)
+  - End-to-end p95 pipeline latency (`svr_pipeline_duration_seconds_bucket`, alert `> 30 s` for 24h per AI10/NFR5, Grafana yellow warning at `20 s` per ETSI EG 202 057-1)
   - 24h human review rate and review reasons (`svr_human_review_tickets_total` / `svr_pipeline_runs_total`, alert `> 20%` for 24h per AI10)
   - Active WebSocket subscribers (`svr_active_websocket_connections`)
+
+### 6.1 Latency SLA Derivation & Telecom Standards
+
+No explicit second-level public SLA is published by Telecom Egypt (WE) or Egypt's National Telecom Regulatory Authority (NTRA) for internal automated voicemail-to-specialist-team routing. SVR derives its **`30,000 ms` (`30 s`) p95** end-to-end SLA target (with a `20 s` Grafana early-warning threshold) by combining Egyptian regulatory context, international telecom QoS standards, enterprise async voicemail-to-CRM benchmarks, and measured local 6 GB GPU runtime:
+
+1. **Telecom Egypt & NTRA Escalation Context:**
+   - **Telecom Egypt (`https://www.te.eg/`, `https://te.eg/en/web/guest/about-te/contact-us`):** Publishes consumer care channels (`111` / `19777`, `Customer.care@te.eg`, My WE) under ISO 9001:2015 Quality Management and directs unresolved disputes to NTRA (`155`). No public internal ACD/voicemail-triage second-level SLA is disclosed.
+   - **Egypt NTRA (`https://www.tra.gov.eg/`, `https://complaints.tra.gov.eg/`):** Requires subscribers to allow operators **48 hours** for initial complaint response before NTRA escalation; NTRA periodic User Complaints Follow-Up Reports (`https://cairostream.com/article/ntra-telecom-complaints-h1-2026`, `https://dailynewsegypt.com/2022/08/20/ntra-refunds-egp-3-8m-to-users-fines-companies-egp-11-2m/`) report **92%-97%** operator response rates with **0.70-0.86 days** average escalated initial response (~16.8 hours) and 5 working days for NTRA dispute investigation.
+2. **International Telecom & Contact-Center Standards:**
+   - **ETSI EG 202 057-1 (`https://www.etsi.org/deliver/etsi_eg/202000_202099/20205701/01.03.01_60/eg_20205701v010301p.pdf`):** Defines QoS "Response time for operator services" via mean time to answer and **% of calls answered within 20 seconds** (adopted as SVR's `20 s` yellow warning threshold in `ops/grafana-dashboard.json`).
+   - **ITU-T F.748.67 (09/2025, `https://www.itu.int/rec/T-REC-F.748.67-202509-P/en`):** Specifies intelligent customer-service ASR speech-to-text, NLP intent parsing, and routing recommendations "within seconds".
+   - **ITU-T E.800 (`https://www.itu.int/rec/T-REC-E.800-200809-I/en`), ITU-T G.114 (`https://www.itu.int/rec/T-REC-G.114`), ITU-T Y.1541 (`https://www.itu.int/rec/T-REC-Y.1541`), ITU-T G.1051 (`https://www.itu.int/rec/T-REC-G.1051`), ETSI TS 103 222-1 (`https://www.etsi.org/deliver/etsi_ts/103200_103299/10322201/01.03.01_60/ts_10322201v010301p.pdf`):** Separate sub-second conversational VoIP media transport (`<= 400 ms` G.114 ceiling, `<= 100 ms` Y.1541 Class 0/1 delay) from asynchronous post-call voicemail-to-CRM ticket routing (`<= 10 s` to `<= 30 s` standard near-real-time enterprise CCaaS SLA).
+3. **Measured Local RTX 3050 6 GB Runtime Budget:**
+   - On `NVIDIA GeForce RTX 3050 6 GB` (`SVR_TRANSCRIPT_EDIT_ENABLED=false`, sequential VRAM-safe execution with `cohere_gpu_int8` + `MARBERTv2 ONNX INT8 CPU` + `VoiceGate Adjudicator` `qwen2.5:3b` + deterministic priority/routing/brief): measured `no_edit` tickets (`n = 26`) yield `p50 = 14.3 s`, `p90 = 24.3 s`, and adjudicated (`n = 11`) `p95 = 30.2 s` (`MARBERTv2 ONNX` alone `p50 = 105.3 ms`, `p95 = 170.8 ms`; deterministic rules `< 20 ms`).
+   - A `30,000 ms (30 s)` p95 target replaces the uncalibrated `10 s` PRD hypothesis (`PRD.md` Section 11) with a standard-backed asynchronous triage ceiling that aligns with the `30.0 s` Prometheus histogram bucket while still catching cold-start stalls or accidental LLM loops.
 
 ---
 

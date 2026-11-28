@@ -67,7 +67,7 @@ Telecom contact centers accumulate thousands of subscriber voicemails across pea
 
 1. **Ingests & Encrypts Locally**: Accepts uploaded audio (`WAV`, `MP3`, `M4A`) or live in-browser 16 kHz microphone recordings, validates container headers and duration (`<= 60s`), deduplicates via `SHA-256`, encrypts audio at rest with **Fernet (`AES-128-CBC + HMAC-SHA256`)**, and returns `HTTP 202 Accepted` in under 2 seconds.
 2. **Transcribes Dialectal Telecom Speech**: Applies DC-offset removal, 80 Hz high-pass filtering, RMS/peak loudness normalization, and offline Silero VAD chunking, running **`CohereLabs/cohere-transcribe-arabic-07-2026`** (`NAMAA-Space/cohere-transcribe-arabic-07-2026-int8` on 6 GB GPUs) with `faster-whisper` (`Whisper large-v3`, `beam_size=3`) CPU fallback on Egyptian Arabic speech mixed with English telecom terms (`eSIM`, `4G`, `5G`, `DSL`, `Wi-Fi`, `MB/GB`).
-3. **Audits & Repairs via VoiceGate Orchestrator (LangGraph)**: Runs a local-first **LangGraph** `StateGraph` agent (`AgenticTranscriptGate` backed by `qwen2.5:3b` via loopback Ollama) in an iterative audit-and-fix loop anchored in Egyptian telecom context, with anti-hallucination guardrails, acoustic-degradation escalation (`uncertain_transcript`), and max-1 adaptive re-audit when MARBERTv2 category confidence falls below `0.60`.
+3. **Audits & Adjudicates via VoiceGate Orchestrator (LangGraph)**: Runs a local-first **LangGraph** `StateGraph` agent (`AgenticTranscriptGate` backed by `qwen2.5:3b` via loopback Ollama) anchored in a 4-layer cognitive context/memory layer (`episodic`, `semantic`, `procedural`, `reflexion`). Under the default `SVR_TRANSCRIPT_EDIT_ENABLED=false` policy, Cohere Arabic ASR transcripts remain read-only (`analyze_only`) while VoiceGate performs acoustic/lexical diagnostics, escalates severely degraded audio (`uncertain_transcript`), and adjudicates ambiguous MARBERTv2 classification outputs (`confidence < 0.68` or margin `< 0.25`).
 4. **Classifies Across Four Independent Heads**: Evaluates verified, normalized transcripts (`text_norm`) through four dedicated single-task **`UBC-NLP/MARBERTv2`** models for **Complaint Category**, **Complaint Urgency**, **Customer State**, and **Churn Risk** with calibrated probability distributions and confidence gating.
 5. **Scores Priority & Routes by Skill + Capacity**: Applies a transparent, deterministic 1-to-6 priority rule and assigns each ticket to an available, on-shift specialist matching the required telecom skill (`Network`, `Billing`, `General`), or escalates low-confidence cases to the **Human Routing Queue**.
 6. **Equips Agents Before They Dial**: Generates a concise bilingual callback brief from the final verified transcript and an approved Arabic/English opening script grounded strictly in verified ticket facts, streamed live to operators over WebSockets.
@@ -117,7 +117,7 @@ Telecom contact centers accumulate thousands of subscriber voicemails across pea
 flowchart LR
     S1["01. Audio Intake & Vault<br/>WAV/MP3/M4A + 16 kHz Mic<br/>ffprobe <= 60s · Fernet AES-128"]
     S2["02. Cohere Arabic ASR / Whisper<br/>Silero VAD + 30s Chunking<br/>Egyptian Arabic + EN Telecom"]
-    S3["03. VoiceGate Agent (LangGraph)<br/>Qwen2.5-3B Audit-and-Repair Loop<br/>Guardrails + Adaptive Re-Audit"]
+    S3["03. VoiceGate Agent (LangGraph)<br/>Qwen2.5-3B Analyze-Only & Adjudicator<br/>Immutable STT + 4-Layer Memory"]
     S4["04. 4x MARBERTv2 Triage<br/>Category · Urgency · State · Churn<br/>Calibrated Confidence Gate"]
     S5["05. Priority & Skill Route<br/>Deterministic Score 1..6<br/>Network / Billing / General"]
     S6["06. Live Operator Console<br/>Grounded AR/EN Script Brief<br/>WebSocket Push + Audit Log"]
@@ -125,7 +125,7 @@ flowchart LR
 
     S1 -->|"HTTP 202 (< 2s)"| S2
     S2 -->|"10-Col STT v1"| S3
-    S3 -->|"Verified / Repaired"| S4
+    S3 -->|"Verified / Analyzed"| S4
     S3 -->|"Uncertain / Acoustic Loss"| HR
     S4 -->|"High Confidence"| S5
     S4 -->|"Below Threshold"| HR
@@ -140,10 +140,10 @@ flowchart LR
 | :--- | :--- | :--- |
 | **01. Audio Intake** | Magic-byte probe + `ffprobe` + Fernet vault | Enforces `<= 25 MB` & `<= 60s`, normalizes to 16 kHz mono WAV, deduplicates by `SHA-256` & `Idempotency-Key`, returns `202 Accepted` |
 | **02. Transcription** | `normalize_wav_16k_loudness` + offline Silero VAD + `CohereArabicSTTService` (INT8/BF16) or `faster-whisper` fallback | Removes DC/80 Hz rumble, boosts quiet recordings, splits `>30s` clips on VAD pauses, produces Arabic + EN transcript, `text_norm`, logprobs, and `language_mix` |
-| **03. VoiceGate Audit** | **LangGraph** `StateGraph` (`AgenticTranscriptGate` + local Ollama `qwen2.5:3b`) | Runs `pre_repair -> audit -> confidence_check -> finalize` loop, removes Whisper stutters, repairs Egyptian telecom ASR errors, enforces anti-hallucination & acoustic caps (`min_avg_logprob < -0.75`) |
+| **03. VoiceGate Audit** | **LangGraph** `StateGraph` (`AgenticTranscriptGate` + Classification Adjudicator via loopback Ollama `qwen2.5:3b`) | Runs in `analyze_only` mode by default (`SVR_TRANSCRIPT_EDIT_ENABLED=false`) so Cohere Arabic ASR transcripts stay immutable, enforces acoustic/lexical escalation (`min_avg_logprob < -0.75`), and adjudicates low-confidence MARBERTv2 decisions using 4-layer memory |
 | **04. Classification** | `4x Single-Task UBC-NLP/MARBERTv2` | Consumes verified `text_norm`, outputs validated class labels, per-class probability vectors summing to `1.0`, and minimum-head confidence gating |
 | **05. Priority & Routing** | Deterministic scoring + Telecom Skill Matrix | Computes priority score `1..6`, maps 11 categories to `Network` / `Billing` / `General`, checks live agent capacity, or flags Human Review |
-| **06. Callback Brief & Ops** | Versioned bilingual templates + `/ws/queue` | Builds grounded `summary` (from repaired transcript), `customer_request`, and `suggested_script`; broadcasts live ticket updates to connected operators |
+| **06. Callback Brief & Ops** | Versioned bilingual templates + `/ws/queue` | Builds grounded `summary` (from immutable STT transcript), `customer_request`, and `suggested_script`; broadcasts live ticket updates to connected operators |
 
 > [!IMPORTANT]
 > **Transparent Priority Formula (Score `1` to `6`)**
@@ -165,7 +165,7 @@ flowchart LR
     </td>
     <td width="50%" valign="top">
       <img src="assets/screenshots/overview-dark.png" alt="Operations Overview - Black Dark Mode (Secondary)" width="100%"/>
-      <p align="center"><strong>Operations Overview (Black Dark Mode - Secondary)</strong><br/><sub>Real-time KPI telemetry, patterned fade-out category volume chart, and top-priority callback queue.</sub></p>
+      <p align="center"><strong>Operations Overview (Black Dark Mode - Secondary)</strong><br/><sub>Real-time KPI telemetry (`Overview` and `Analytics`), patterned category volume chart, and top-priority callback queue (<= 30 s p95 triage SLA).</sub></p>
     </td>
   </tr>
   <tr>
@@ -175,7 +175,7 @@ flowchart LR
     </td>
     <td width="50%" valign="top">
       <img src="assets/screenshots/evaluation-dark.png" alt="Model Evaluation & Quality Gates" width="100%"/>
-      <p align="center"><strong>Model Evaluation & Release Quality Gates</strong><br/><sub>Per-field validation Macro-F1, 6/6 automated release gates, skill routing accuracy, and stage p50/p95 latencies.</sub></p>
+      <p align="center"><strong>Model Evaluation & Release Quality Gates</strong><br/><sub>Live 3-model telemetry panel, per-field validation Macro-F1, automated release gates, skill routing accuracy, and 30 s p95 SLA tracking.</sub></p>
     </td>
   </tr>
 </table>
@@ -209,8 +209,8 @@ Full training hyperparameters, confusion matrices, per-seed variance, and calibr
 Launches **PostgreSQL 16**, **Redis 7**, **Ollama (`qwen2.5:3b` or `aya-expanse:8b`)**, **FastAPI Backend**, **Scalable AI Worker**, **Vite/Nginx Operator Console**, **Caddy Auto-HTTPS**, **Prometheus**, and **Grafana**:
 
 ```bash
-# 1. Clone the repository
-git clone -b hazem/svr-production-build https://github.com/hazemelerefey/smart-voicemail-router.git
+# 1. Clone the repository (`master` default branch)
+git clone https://github.com/hazemelerefey/smart-voicemail-router.git
 cd smart-voicemail-router
 
 # 2. Download seed_99 MARBERTv2 from Google Drive & export ONNX INT8
@@ -272,7 +272,7 @@ Open `http://localhost:3000` and sign in with a seeded bootstrap operator accoun
 - **Session & CSRF Hardening**: Passwords use `bcrypt` (cost `12`); sessions use server-revocable `SHA-256` token hashes stored in `HttpOnly`, `SameSite=Lax` cookies paired with double-submit `X-CSRF-Token` verification on all state-mutating requests.
 - **Zero Web-Storage Secrets**: No session tokens, JWTs, or CSRF secrets are ever written to `localStorage` or `sessionStorage`, enforced automatically in CI.
 - **Strict RBAC & IDOR Prevention**: Agents can never enumerate or stream unassigned tickets or tickets belonging to other specialists (`HTTP 403`).
-- **SHA-256 Test-Once Guard**: Held-out test evaluation is cryptographically gated via `backend/svr_platform/evaluation/once_guard.py` to prevent test-split leakage.
+- **SHA-256 Test-Once Guard**: Held-out test evaluation is cryptographically gated via `backend/svr_platform/eval/once_guard.py` to prevent test-split leakage.
 
 ---
 
@@ -302,8 +302,8 @@ smart-voicemail-router/
 ├── backend/                    # FastAPI application, SQLAlchemy 2.0 ORM & AI pipeline
 │   ├── svr_platform/
 │   │   ├── api/                # REST endpoints, RBAC, rate limiting & WebSocket QueueHub
-│   │   ├── evaluation/         # Production evaluation CLI & SHA-256 test-once guard
-│   │   └── services/           # Intake, Fernet crypto, Whisper STT, LangGraph VoiceGate, 4x MARBERTv2 (ONNX/PyTorch), routing & briefs
+│   │   ├── eval/               # Production evaluation CLI & SHA-256 test-once guard
+│   │   └── services/           # Intake, Fernet crypto, Cohere/Whisper STT, LangGraph VoiceGate, 4x MARBERTv2 (ONNX/PyTorch), routing & briefs
 │   ├── tests/                  # End-to-end API, security, crypto, routing & evaluation pytest suite
 │   └── Dockerfile              # Multi-stage Python 3.11 production container
 ├── frontend/                   # React 19 + Vite + Tailwind CSS v4 + shadcn/ui console
@@ -332,8 +332,9 @@ smart-voicemail-router/
 | Document | Summary |
 | :--- | :--- |
 | [**AI Agent Onboarding (AGENTS.md)**](AGENTS.md) | Autonomous clone-to-deploy playbook for new CPU and RTX 3050 (6 GB) machines |
-| [**Architecture & Deployment Guide**](docs/ARCHITECTURE-AND-DEPLOYMENT.md) | System topology, 13-table schema, Docker/GPU deployment, scaling workers, backups, and runbooks |
-| [**Model Card**](docs/MODEL-CARD.md) | Whisper large-v3 + 4x single-task MARBERTv2 architecture, training protocol, metrics, and limitations |
+| [**Architecture & Deployment Guide**](docs/ARCHITECTURE-AND-DEPLOYMENT.md) | System topology, 13-table schema, Docker/GPU deployment, 30 s telecom SLA derivation, backups, and runbooks |
+| [**Model Card**](docs/MODEL-CARD.md) | Cohere Arabic ASR + Whisper large-v3 + LangGraph VoiceGate + 4x single-task MARBERTv2 architecture, metrics, and limitations |
+| [**Local Accounts & Alternate Ports**](docs/LOCAL-ACCOUNTS-AND-PORTS.md) | Seeded operator credentials, non-default localhost ports (`8085` / `4175`), and runtime policy summary |
 | [**Data Protection Impact Assessment (DPIA)**](docs/DPIA.md) | Threat model, Fernet encryption lifecycle, retention policy, RBAC controls, and telecom privacy safeguards |
 | [**Build Verification Report**](docs/BUILD-VERIFICATION.md) | End-to-end functional, evaluation, security, and UI verification evidence |
 | [**Model Selection Research**](research/svr-model-selection-report.md) | 14-paper Arabic speech/NLP literature synthesis and controlled 5-seed benchmark comparison |

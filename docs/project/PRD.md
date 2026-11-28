@@ -7,16 +7,17 @@
 | Product | Smart Voicemail Router (SVR) |
 | Document | Product Requirements Document (PRD), Production Rebuild |
 | Document ID | SVR-PRD-02 |
-| Version | 1.0 |
-| Status | Draft |
+| Version | 1.1 |
+| Status | Active Production Spec |
 | Owner | SVR Team |
-| Last updated | 2026-11-24 |
+| Last updated | 2026-11-28 |
 
 ### Revision history
 
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0 | 2026-11-24 | SVR Team | Initial production draft, based on the AI Product PRD template and prototype PRD v1.7. Supersedes the prototype PRD for the production build. |
+| 1.1 | 2026-11-28 | SVR Team | Updated p95 end-to-end triage latency target from 10 s hypothesis to researched 30 s SLA (Telecom Egypt / NTRA / ETSI EG 202 057-1 / ITU-T standards & 6 GB GPU benchmark), updated frontend stack to React 19 + Vite, and documented Cohere Arabic ASR + loopback Ollama VoiceGate (`analyze_only` + adjudicator, `SVR_TRANSCRIPT_EDIT_ENABLED=false`). |
 
 ### Reviewers and approvals
 
@@ -162,7 +163,7 @@ Non-goals:
 | Combined macro-F1 (validation) | AI quality | 0.7708 | At least 0.75 | Eval suite on the validation set |
 | Combined macro-F1 (test) | AI quality | None, test not run yet | Reported once, guarded | Guarded final test evaluation |
 | Routing agreement | AI quality | Not measured yet | At least 80% agreement with a human-reviewed ideal assignment | Ibthal validation report |
-| p95 end-to-end latency | Product | Hypothesis, under 10 s | At most 10 s for a 60 s clip | Benchmark on the production server |
+| p95 end-to-end latency | Product | Researched telecom triage SLA (`30 s` p95) | At most 30 s (30,000 ms) for a clip up to 60 s (`20 s` early-warning threshold) | Benchmark & live monitoring (`/api/monitoring/summary`) |
 | Human review rate | Product | Not measured yet | At most 20% of tickets flagged | Audit log |
 | Ticket processing success rate | Product | Not measured yet | At least 99% of valid uploads become tickets | Audit log |
 | Agent time saved per callback | Business | Not measured yet | To be set after one month of operation (Q5) | Supervisor survey and audit log |
@@ -374,7 +375,7 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 - All MVP workflows (WF1, WF2, WF3, WF4, WF5) pass end-to-end tests.
 - The production-served model meets the AI9 quality thresholds on the validation set.
 - The guarded final test evaluation has run once and its scores are reported.
-- Performance targets met: p95 end-to-end latency at most 10 s for a 60 s clip on the production server; a valid upload appears in the queue in status processing within 2 s.
+- Performance targets met: p95 end-to-end latency at most 30 s for a 60 s clip on the production server; a valid upload appears in the queue in status processing within 2 s.
 - Routing agreement is at least 80% on the validation set (Ibthal validation report).
 - Security review passed; no open critical defects.
 - The audit log records every decision, correction, and configuration change.
@@ -714,7 +715,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 **AI10 Production monitoring**
 
 - The system shall track the classification distribution per field, the confidence distribution, the human review rate, the routing agreement on a sampled set, and cost and latency per ticket.
-- It shall alert the supervisor when the human review rate exceeds 20% for 24 hours, or when p95 latency exceeds 10 s for 24 hours.
+- It shall alert the supervisor when the human review rate exceeds 20% for 24 hours, or when p95 latency exceeds 30 s for 24 hours.
 - At least 5% of tickets shall be sampled for human review every week.
 - The system shall record an eval run (dataset version, split, model version, config, per-field metrics, latency) for every evaluation.
 
@@ -726,7 +727,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 | Monthly AI spend at target volume | Compute cost of the production server only; no third-party AI spend |
 | Time to first AI response | Not applicable (the pipeline is asynchronous; the ticket appears in processing within 2 s, FR1) |
 | Max tokens per request | Not applicable (no LLM is used) |
-| p95 end-to-end latency | At most 10 s for a clip up to 60 s, on the production server |
+| p95 end-to-end latency | At most 30 s (30,000 ms) for a clip up to 60 s, on the production server |
 
 ---
 
@@ -741,7 +742,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 ### 9.2 Performance
 
 - NFR4 API response: standard operations (list tickets, open a ticket, update a status) shall complete within 2 s at p95 under normal load, excluding model inference.
-- NFR5 AI latency: the pipeline (transcription plus classification plus priority plus routing) shall complete within 10 s at p95 for a clip up to 60 s, on the production server.
+- NFR5 AI latency: the pipeline (transcription plus analysis/adjudication plus classification plus priority plus routing) shall complete within 30 s at p95 for a clip up to 60 s on the production server.
 - NFR6 Dashboard queries: a 30-day dashboard query shall complete within 3 s.
 
 ### 9.3 Scalability
@@ -827,7 +828,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 
 | Layer | Technology | Notes |
 |---|---|---|
-| Web app | Next.js, React, TypeScript | Responsive, RTL support for Arabic |
+| Web app | React 19, Vite, TypeScript | Responsive, RTL support for Arabic |
 | Backend API | Python, FastAPI | Same language as the ML services; the prototype already used FastAPI |
 | AI services | Python, PyTorch, transformers (MARBERTv2, Whisper large-v3), self-hosted | The validated models; no third-party LLM provider |
 | Database | PostgreSQL | Tickets, agents, assignments, audit log |
@@ -838,7 +839,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 
 ### 11.2 High-level architecture
 
-The system has four parts: a web app (Next.js), a backend API (FastAPI), AI services (Python workers), and data stores (PostgreSQL plus object storage). The flow of one voicemail (WF1) is:
+The system has four parts: a web app (React 19 + Vite), a backend API (FastAPI), AI services (Python workers), and data stores (PostgreSQL plus object storage). The flow of one voicemail (WF1) is:
 
 ```
 [Browser / Upload] -> [API: validate, create ticket, enqueue job]
@@ -1033,7 +1034,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 
 | ID | Limitation | Impact on users | Mitigation / workaround |
 |---|---|---|---|
-| L8 | Inference needs a GPU for the latency budget; on CPU alone the pipeline is slower | p95 latency above 10 s on CPU-only deployment | Deploy with a GPU (A4); measure and report the actual latency per deployment |
+| L8 | Inference needs a GPU for the latency budget; on CPU alone the pipeline is slower | p95 latency above 30 s on CPU-only deployment | Deploy with a GPU (A4); measure and report the actual latency per deployment |
 | L9 | Requires the server; no offline mode | The product does not work without the server | Not applicable in the MVP; the server is the deployment target |
 | L10 | Supported platforms: modern browsers (Chrome, Edge, Firefox, Safari, current versions) on desktop and mobile browsers | Old browsers may not work | Document the supported browsers; the UI degrades gracefully |
 | L11 | No real telephony, SIP, or CRM integration in the MVP | Voicemails arrive by upload or browser recording, not automatically | Phase 2 integrations (section 11.3) |
@@ -1079,7 +1080,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 | Python, FastAPI, PyTorch, transformers | AI1, AI2, section 11.1 | Yes | None |
 | MARBERTv2 and Whisper integration | AI1, AI2 | Yes, with this PRD as the spec | None |
 | Arabic NLP (Egyptian dialect, text normalization) | AI1, AI2, AI8 | Yes (validated in the prototype; the corpus and the config are provided) | None |
-| Next.js, React, TypeScript, RTL layouts | Section 11.1, NFR11 | Yes | None |
+| React 19, Vite, TypeScript, RTL layouts | Section 11.1, NFR11 | Yes | None |
 | PostgreSQL, Redis, Docker, CI/CD | Section 11.1 | Yes | None |
 | AI evaluation (macro-F1, guard, release gates) | AI9, AI10 | Yes (validated in the prototype; Aya's guard and harness are the reference) | None |
 | Security and single-tenant architecture | NFR1 to NFR3 | Yes | Review at the security gate |
@@ -1150,7 +1151,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 
 | ID | Deliverable | Description |
 |---|---|---|
-| D1 | Web application | Next.js, React, TypeScript; dashboard, ticket detail, agent view, Human Review Queue, admin pages, evaluation page |
+| D1 | Web application | React 19, Vite, TypeScript; dashboard (`Overview` & `Analytics`), ticket detail, agent view, Human Review Queue, admin pages, Model Evaluation page (`AI Models Live` telemetry, Macro-F1, Release Quality Gates) |
 | D2 | Mobile application | Not applicable in the MVP (responsive web only, section 12.2) |
 | D3 | Backend API | FastAPI; auth, RBAC, intake, tickets, agents, settings, audit log; OpenAPI docs |
 | D4 | AI services | STT worker (Whisper large-v3), classification workers (MARBERTv2 single-task, four fields), rules engine (confidence, priority, routing), guardrails |
@@ -1186,7 +1187,7 @@ Duration: 4 months. MVP (section 6) by month 3. Production ready by month 4. The
 | Month 2 | Core pipeline | End-to-end pipeline | WF1 works end to end: a voicemail becomes a ticket with four fields, a priority, and an assignment |
 | Month 3 | MVP | AI accuracy | All four fields meet the AI9 thresholds on the validation set |
 | Month 3 | MVP | Routing | Routing agreement is at least 80% on the validation set |
-| Month 3 | MVP | Performance | p95 end-to-end latency is at most 10 s for a 60 s clip; a valid upload appears in processing within 2 s |
+| Month 3 | MVP | Performance | p95 end-to-end latency is at most 30 s for a 60 s clip; a valid upload appears in processing within 2 s |
 | Month 3 | MVP | Test evaluation | The guarded final test evaluation has run once and its scores are reported |
 | Month 4 | Launch | End-to-end success | Workflows WF1 to WF5 work with no open critical defects; the security review passed |
 

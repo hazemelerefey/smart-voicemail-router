@@ -67,7 +67,7 @@ Aligned with PRD Section 10.2 and Egyptian Law No. 151 of 2020 (Articles 2, 3, a
 
 ### 4.3 Frontend Privacy and Zero Silent Session Replay
 
-- **No Silent Session Replay or Behavioral Trackers:** The Next.js operator application contains zero third-party analytics scripts, zero session replay SDKs (no FullStory, Hotjar, Clarity, or LogRocket), and zero external font/CDN tracking beacons.
+- **No Silent Session Replay or Behavioral Trackers:** The Vite + React operator application contains zero third-party analytics scripts, zero session replay SDKs (no FullStory, Hotjar, Clarity, or LogRocket), and zero external font/CDN tracking beacons.
 - **No Browser Token Storage:** Authentication tokens are never written to `localStorage` or `sessionStorage`.
 - **Explicit Microphone Consent:** Browser voicemail recording (`FR2`) accesses the microphone solely upon explicit operator button action, enforces a 60-second cap, and encodes audio locally to 16 kHz mono WAV before authenticated upload.
 
@@ -83,7 +83,7 @@ Aligned with PRD Section 10.2 and Egyptian Law No. 151 of 2020 (Articles 2, 3, a
 | Risk ID | Threat / Privacy Risk | Likelihood | Impact | Existing Controls and Residual Risk |
 |---|---|---|---|---|
 | **P1** | Unauthorized access to subscriber voicemail audio or transcripts (IDOR / privilege escalation) | Low | High | Server-side RBAC on every endpoint, Agent ownership check on `/api/tickets/{id}` and `/api/voicemails/{id}/audio`, `organization_id` scoping, Fernet audio encryption at rest. Residual risk: Low. |
-| **P2** | Unintended transfer of voice biometric data or PII to third-party AI vendors | Very Low | High | Self-hosted Whisper `large-v3` and MARBERTv2 with zero external AI SDKs or API keys in MVP; network egress can be blocked at firewall. Residual risk: Very Low. |
+| **P2** | Unintended transfer of voice biometric data or PII to third-party AI vendors | Very Low | High | Self-hosted Cohere Arabic ASR / Whisper `large-v3`, loopback Ollama `qwen2.5:3b`, and MARBERTv2 with zero external AI SDKs or API keys in MVP; network egress can be blocked at firewall. Residual risk: Very Low. |
 | **P3** | Automated misrouting or inaccurate classification causing delayed urgent subscriber care | Medium | Medium | Confidence gating (`< 0.5`), null-input guard, taxonomy validation, Human Review Queue, 5% weekly supervisor sampling, immediate auto-routing kill switch, explicit `model` vs `human` provenance (S4). Residual risk: Low. |
 | **P4** | Theft or tampering of database / audio backups | Low | High | `ops/backup_restore.py` encrypts every archive with Fernet (`AES-128-CBC + HMAC-SHA256`) and verifies outer and inner SHA-256 checksums before restore. Residual risk: Low. |
 | **P5** | Session hijacking, CSRF, or credential stuffing against operator accounts | Low | High | `HttpOnly` `Secure` cookies, 8h inactivity expiry, instant revocation on role/status change, double-submit CSRF + Origin check, bcrypt cost 12, breached-password denylist, sliding-window rate limits + lockout. Residual risk: Low. |

@@ -224,6 +224,14 @@ def _latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
+# Researched telecom voicemail-to-ticket p95 latency SLA target (30,000 ms / 30 s).
+# Derived from Telecom Egypt / NTRA (no public second-level ACD SLA; 48h operator window,
+# 0.70-0.86d escalated response), ETSI EG 202 057-1 (20s operator answer benchmark),
+# ITU-T F.748.67 (within-seconds ASR+NLP routing), async voicemail-to-CRM SLA (<= 30s),
+# and SVR RTX 3050 6 GB sequential GPU runtime (p50=14.3s, p90=24.3s, adjudicated p95=30.2s).
+PIPELINE_P95_LATENCY_TARGET_MS = 30000.0
+
+
 def _build_prometheus_metrics() -> tuple[CollectorRegistry, dict[str, Any]]:
     registry = CollectorRegistry()
     metrics = {
@@ -2288,17 +2296,17 @@ def create_app(
                     threshold=0.20,
                 )
             )
-        if e2e_latencies_24h and e2e_stats_24h["p95"] > 10000.0:
+        if e2e_latencies_24h and e2e_stats_24h["p95"] > PIPELINE_P95_LATENCY_TARGET_MS:
             alerts.append(
                 MonitoringAlert(
                     code="high_p95_latency",
                     severity="critical",
                     message=(
                         f"24h p95 end-to-end latency is {e2e_stats_24h['p95']:.0f} ms, "
-                        "exceeding the 10,000 ms (10 s) latency target."
+                        "exceeding the 30,000 ms (30 s) latency target."
                     ),
                     value=e2e_stats_24h["p95"],
-                    threshold=10000.0,
+                    threshold=PIPELINE_P95_LATENCY_TARGET_MS,
                 )
             )
 

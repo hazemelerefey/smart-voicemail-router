@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     memory_train_seed_csv: str = Field(default="", alias="SVR_MEMORY_TRAIN_SEED_CSV")
     marbert_base_model: str = Field(default="UBC-NLP/MARBERTv2", alias="MARBERT_BASE_MODEL")
     marbert_checkpoint_seed: int = Field(default=99, alias="MARBERT_CHECKPOINT_SEED")
+    svr_marbert_backend: str = Field(default="auto", alias="SVR_MARBERT_BACKEND")
+    svr_low_memory_mode: bool = Field(default=True, alias="SVR_LOW_MEMORY_MODE")
     onnx_max_resident_heads: int = Field(default=2, alias="SVR_ONNX_MAX_RESIDENT_HEADS")
 
     ffmpeg_bin: str = Field(default="ffmpeg", alias="FFMPEG_BIN")
@@ -179,6 +181,9 @@ class Settings(BaseSettings):
         cache_root = _REPO_ROOT / ".cache"
         os.environ.setdefault("HF_HOME", str(cache_root / "huggingface"))
         os.environ.setdefault("TORCH_HOME", str(cache_root / "torch"))
+        os.environ.setdefault("SVR_MARBERT_BACKEND", self.svr_marbert_backend)
+        os.environ.setdefault("SVR_LOW_MEMORY_MODE", "1" if self.svr_low_memory_mode else "0")
+        os.environ.setdefault("SVR_ONNX_MAX_RESIDENT_HEADS", str(self.onnx_max_resident_heads))
 
         from .services.transcript_gate import validate_loopback_url
 

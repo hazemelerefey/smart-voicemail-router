@@ -268,10 +268,10 @@ export function EvaluationPage() {
               }
               pill={
                 !summary?.end_to_end_latency_ms?.p95
-                  ? { label: L('No data', 'لا بيانات'), tone: 'grey' }
-                  : summary.end_to_end_latency_ms.p95 <= 10000
-                    ? { label: L('Within 10s SLA', 'ضمن 10 ثواني'), tone: 'green' }
-                    : { label: L('Full Multi-Agent GPU/Ollama', 'تحكيم متعدد المراحل'), tone: 'blue' }
+                  ? { label: L('Full Multi-Agent GPU/Ollama', 'تحكيم متعدد المراحل'), tone: 'blue' }
+                  : summary.end_to_end_latency_ms.p95 <= 30000
+                    ? { label: L('Within 30s SLA', 'ضمن 30 ثانية'), tone: 'green' }
+                    : { label: L('Above 30s SLA', 'أعلى من 30 ثانية'), tone: 'red' }
               }
             >
               {L(
@@ -406,7 +406,7 @@ export function EvaluationPage() {
                             </TableCell>
                             <TableCell>
                               <span
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 text-white shadow-xs ${
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 text-white shadow-xs ${
                                   passed ? 'bg-[#00C853]' : 'bg-[#FF1744]'
                                 }`}
                               >
@@ -430,7 +430,7 @@ export function EvaluationPage() {
               <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-3'>
                 <div>
                   <CardTitle className='flex items-center gap-2'>
-                    <Brain className='size-5 text-emerald-500' />
+                    <Brain className='size-5 text-muted-foreground' />
                     {L('Cognitive Self-Improving Memory & Training Corpus', 'الذاكرة الإدراكية والدروس الذاتية')}
                   </CardTitle>
                   <CardDescription>

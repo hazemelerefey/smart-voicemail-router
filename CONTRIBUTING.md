@@ -13,7 +13,8 @@ Thank you for contributing to **Smart Voicemail Router (SVR)**. This document de
 - **Zero Raw Audio or PII in Git**: Never commit `.wav`, `.mp3`, `.m4a`, raw subscriber recordings, transcript exports, `.csv` datasets, model checkpoints, or `.env` secrets. Never bypass `.gitignore` with `git add -f`.
 - **Encryption at Rest**: All ingested voicemail audio must pass through the Fernet (`AES-128-CBC + HMAC-SHA256`) storage layer before touching disk.
 - **Session & CSRF Protection**: Never store session tokens, JWTs, or CSRF tokens in `localStorage` or `sessionStorage`. All state-changing HTTP endpoints require double-submit `X-CSRF-Token` verification and strict role-based access checks.
-- **Test-Split Integrity**: Never tune thresholds, prompts, or hyperparameters on the held-out test split. Production test evaluation is gated by `backend/svr_platform/evaluation/once_guard.py`.
+- **Test-Split Integrity**: Never tune thresholds, prompts, or hyperparameters on the held-out test split. Production test evaluation is gated by `backend/svr_platform/eval/once_guard.py`.
+- **Immutable STT & Static Guards**: Keep `SVR_TRANSCRIPT_EDIT_ENABLED=false` (Cohere Arabic ASR transcripts remain read-only while VoiceGate performs `analyze_only` audit + MARBERTv2 classification adjudication). Never introduce em dashes (`\u2014`), en dashes (`\u2013`), or empty Python `except: pass` blocks.
 
 ## Required Pre-PR Verification Suite
 

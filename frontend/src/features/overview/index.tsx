@@ -37,7 +37,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
 import { SvrChartTooltip } from '@/components/svr/chart-tooltip'
 import { SvrCrosshairChart } from '@/components/svr/crosshair-chart'
-import { AiModelsLivePanel } from '@/components/svr/ai-models-live-panel'
 import { MonitoringAlertsPopover } from '@/components/svr/monitoring-alerts-popover'
 import { KpiCard } from '@/components/svr/kpi-card'
 import { BucketText, PriorityScoreAvatar, TicketStatusText } from '@/components/svr/status-badges'
@@ -47,13 +46,12 @@ import { UI_COPY, formatTicketSummary, labelForCategory } from '@/lib/i18n'
 import { COMPLAINT_CATEGORIES, formatPct, formatUtcTimestamp } from '@/lib/taxonomy'
 import type {
   AgentResponse,
-  ModelsTelemetryResponse,
   MonitoringSummaryResponse,
   TicketListResponse,
 } from '@/lib/types'
 
 const REVIEW_RATE_TARGET = 0.2
-const LATENCY_TARGET_MS = 10000
+const LATENCY_TARGET_MS = 30000
 
 const STATE_ORDER = ['mad', 'frustrated', 'calm', 'satisfied'] as const
 const STATE_LABEL: Record<string, { en: string; ar: string }> = {
@@ -100,7 +98,6 @@ export function OverviewPage() {
 
 
   const [summary, setSummary] = useState<MonitoringSummaryResponse | null>(null)
-  const [modelsTelemetry, setModelsTelemetry] = useState<ModelsTelemetryResponse | null>(null)
   const [queue, setQueue] = useState<TicketListResponse | null>(null)
   const [agents, setAgents] = useState<AgentResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -110,14 +107,12 @@ export function OverviewPage() {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [s, m, q, a] = await Promise.all([
+      const [s, q, a] = await Promise.all([
         api.getMonitoringSummary(),
-        api.getModelsTelemetry(),
         api.listTickets({ limit: 6 }),
         api.listAgents(),
       ])
       setSummary(s)
-      setModelsTelemetry(m)
       setQueue(q)
       setAgents(a)
     } catch (err) {
@@ -174,8 +169,8 @@ export function OverviewPage() {
   const hasAnyTickets = (summary?.total_tickets ?? 0) > 0
   const displayReviewRate = has24h ? (summary?.human_review_rate_24h ?? 0) : (summary?.human_review_rate ?? 0)
   const p95Display = has24h ? summary?.end_to_end_latency_24h_ms?.p95 : summary?.end_to_end_latency_ms?.p95
-  const qaSampledCount = summary?.qa_sampled_count ?? modelsTelemetry?.qa_sampled_count ?? 0
-  const qaSampleRate = summary?.qa_sample_rate ?? modelsTelemetry?.qa_sample_rate ?? 0
+  const qaSampledCount = summary?.qa_sampled_count ?? 0
+  const qaSampleRate = summary?.qa_sample_rate ?? 0
   const reviewOk = displayReviewRate <= REVIEW_RATE_TARGET
   const latencyOk = (p95Display ?? 0) <= LATENCY_TARGET_MS
 
@@ -220,7 +215,6 @@ export function OverviewPage() {
       <Tabs defaultValue='overview' className='space-y-4'>
         <TabsList>
           <TabsTrigger value='overview'>{L('Overview', 'نظرة عامة')}</TabsTrigger>
-          <TabsTrigger value='models'>{L('AI Models Live', 'النماذج الحية')}</TabsTrigger>
           <TabsTrigger value='analytics'>{L('Analytics', 'التحليلات')}</TabsTrigger>
         </TabsList>
 
@@ -295,8 +289,8 @@ export function OverviewPage() {
               pill={
                 hasAnyTickets && p95Display
                   ? latencyOk
-                    ? { label: L('Within 10s SLA', 'ضمن 10 ثواني'), tone: 'green' }
-                    : { label: L('Above 10s SLA', 'أعلى من 10 ثواني'), tone: 'red' }
+                    ? { label: L('Within 30s SLA', 'ضمن 30 ثانية'), tone: 'green' }
+                    : { label: L('Above 30s SLA', 'أعلى من 30 ثانية'), tone: 'red' }
                   : { label: L('No data', 'لا بيانات'), tone: 'grey' }
               }
             >
@@ -461,23 +455,6 @@ export function OverviewPage() {
               </CardContent>
             </Card>
           </div>
-
-          <AiModelsLivePanel
-            telemetry={modelsTelemetry}
-            locale={locale}
-            wsConnected={wsStatus === 'connected'}
-            onRefresh={() => void load()}
-            compact
-          />
-        </TabsContent>
-
-        <TabsContent value='models' className='space-y-4'>
-          <AiModelsLivePanel
-            telemetry={modelsTelemetry}
-            locale={locale}
-            wsConnected={wsStatus === 'connected'}
-            onRefresh={() => void load()}
-          />
         </TabsContent>
 
         <TabsContent value='analytics' className='space-y-4'>

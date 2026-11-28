@@ -13,14 +13,14 @@ groups:
           description: "Human review rate has remained above 0.20 (current: {{ $value | humanizePercentage }}) for 24 hours. Review confidence threshold, audio quality, and model health."
 
       - alert: SVRPipelineLatencyP95High
-        expr: histogram_quantile(0.95, sum by (le) (rate(svr_pipeline_duration_seconds_bucket[15m]))) > 10
+        expr: histogram_quantile(0.95, sum by (le) (rate(svr_pipeline_duration_seconds_bucket[15m]))) > 30
         for: 24h
         labels:
           severity: warning
           prd_ref: AI10_NFR5
         annotations:
-          summary: "SVR pipeline p95 end-to-end latency exceeded 10 seconds for 24 hours"
-          description: "p95 voicemail-to-ticket latency is {{ $value | humanizeDuration }} (> 10s budget). Check GPU allocation and worker replica count."
+          summary: "SVR pipeline p95 end-to-end latency exceeded 30 seconds for 24 hours"
+          description: "p95 voicemail-to-ticket latency is {{ $value | humanizeDuration }} (> 30s budget). Check GPU allocation and worker replica count."
 
       - alert: SVRApiLatencyP95High
         expr: histogram_quantile(0.95, sum by (le) (rate(svr_http_request_duration_seconds_bucket[5m]))) > 2

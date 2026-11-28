@@ -1,10 +1,18 @@
 # Smart Voicemail Router (SVR) - Production Build Verification Report
 
-- **Branch:** `hazem/svr-production-build`
+- **Branch:** `master` (synced from `hazem/svr-production-build`)
 - **Owner:** SVR Team (Hazem)
-- **Specification:** [docs/project/PRD.md](project/PRD.md) (`SVR-PRD-02` v1.0)
-- **Initial Verification Date (UTC):** `2026-11-24` (Updated `2026-11-26` for 6-Stage VoiceGate LangGraph Pipeline)
+- **Specification:** [docs/project/PRD.md](project/PRD.md) (`SVR-PRD-02` v1.1)
+- **Initial Verification Date (UTC):** `2026-11-24` (Updated `2026-11-26` for VoiceGate LangGraph; `2026-11-28` addendum for Vite 8, `30 s` telecom SLA, `SVR_TRANSCRIPT_EDIT_ENABLED=false`, and `272` passing tests)
 - **Test Split Integrity:** `final/clean_training_test.csv` and `dataset/test/` were NOT touched (`runs/test_evaluations.json` does not exist). All live workflow and model evaluations ran exclusively on `final/clean_training_val.csv` (1,003 rows) and `dataset/val/`.
+
+> [!NOTE]
+> **2026-11-28 Production Update Addendum:** Following the initial `2026-11-24 / 2026-11-26` snapshot below, the platform was updated on `master`:
+> - Frontend migrated to **Vite 8 + React 19 + TanStack Router** (`frontend/vite.config.ts`), with **Overview** (`/overview`) focused on `Overview` & `Analytics` and **Model Evaluation** (`/evaluation`) hosting live 3-model telemetry (`Cohere Arabic ASR`, `MARBERTv2`, `VoiceGate`) with high-contrast badges.
+> - **Cohere Arabic ASR** (`cohere_gpu_int8`) is the read-only transcript author (`SVR_TRANSCRIPT_EDIT_ENABLED=false`), while **VoiceGate** operates in `analyze_only` + 4-layer memory + MARBERTv2 classification adjudicator mode.
+> - End-to-end pipeline SLA target updated from the uncalibrated `<= 10 s` hypothesis to **`<= 30 s` (`30,000 ms`) p95** per Telecom Egypt / NTRA / ETSI / ITU research ([docs/ARCHITECTURE-AND-DEPLOYMENT.md](ARCHITECTURE-AND-DEPLOYMENT.md#L248-L262)).
+> - Automated test suite expanded to **`272 passed`** (`pytest backend/tests infra/tests`).
+> - Note: Sections 1-8 below retain the verbatim `2026-11-24 / 2026-11-26` verification log for historical provenance.
 
 > [!NOTE]
 > **2026-11-26 Pipeline Upgrade Addendum (Stage 03 VoiceGate Agent):** The production pipeline was upgraded from 5 stages to 6 stages by adding `verify_transcript` (`AgenticTranscriptGate` built on **LangGraph** `StateGraph` with local Ollama `qwen2.5:3b`, `max_iterations=4`, `early_stop_confidence=0.90`, anti-hallucination guardrails, and acoustic-degradation escalation at `min_avg_logprob < -0.75`), plus `normalize_wav_16k_loudness` and `beam_size=3` (no `initial_prompt`) in `WhisperSTTService`. Post-upgrade verification: `pytest backend/tests -q` passed **67/67**, `frontend` `npm run build` succeeded, and all 20 live DB tickets re-processed cleanly (`13 verified, 7 corrected, 0 uncertain`).
@@ -60,7 +68,7 @@ Executed live against FastAPI (`uvicorn svr_platform.api.main:app --host 127.0.0
 
 ## 4. Validation Evaluation Metrics, Churn Fragility, and Hardware Latency
 
-Source artifacts: [runs/eval_validation_production/eval_report.json](../runs/eval_validation_production/eval_report.json), [runs/eval_validation_production/eval_summary.md](../runs/eval_validation_production/eval_summary.md), and [runs/exp_fair-marbertv2-lr2e5/run_record.json](../runs/exp_fair-marbertv2-lr2e5/run_record.json).
+Source artifacts (local gitignored `runs/` outputs): `runs/eval_validation_production/eval_report.json`, `runs/eval_validation_production/eval_summary.md`, and `runs/exp_fair-marbertv2-lr2e5/run_record.json`.
 
 ### 4.1 Checkpoint Provenance (4/4 SHA-256 Verified Against `CHECKPOINT_INVENTORY.csv`)
 
