@@ -31,6 +31,7 @@ def test_settings(tmp_path: Path) -> Settings:
     models_dir = tmp_path / "models"
     db_path = storage_dir / "test_svr.db"
     return Settings(
+        _env_file=None,
         SVR_ENV="test",
         DATABASE_URL=f"sqlite:///{db_path.as_posix()}",
         SVR_STORAGE_DIR=storage_dir,

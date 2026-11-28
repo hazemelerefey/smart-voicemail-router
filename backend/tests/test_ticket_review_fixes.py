@@ -377,8 +377,10 @@ def test_adjudicator_resolves_gate_uncertainty_at_org_threshold_050(
             confidence_threshold=0.50,
         )
         assert res.mode == "adjudicated"
-        assert 0.50 <= res.classification_result.confidence < 0.55
-        assert res.resolved_gate_uncertainty is True
+        assert res.changed_fields == []
+        assert res.classification_result.confidence == 0.3688
+        assert res.classification_result.needs_human_review is True
+        assert res.resolved_gate_uncertainty is False
 
 
 def test_weekly_quality_sample_deterministic_buckets_for_three_tickets() -> None:
@@ -789,3 +791,275 @@ def test_settings_propagates_marbert_and_low_memory_env_defaults(
     assert os.environ.get("SVR_MARBERT_BACKEND") == "onnx"
     assert os.environ.get("SVR_LOW_MEMORY_MODE") == "1"
     assert os.environ.get("SVR_ONNX_MAX_RESIDENT_HEADS") == "2"
+
+
+def test_direct_pipeline_when_agent_disabled_skips_verify_and_adjudicator(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("SVR_MARBERT_BACKEND", "onnx")
+    monkeypatch.setenv("SVR_LOW_MEMORY_MODE", "1")
+    from svr_platform.config import Settings
+    from svr_platform.crypto import EncryptionService
+    from svr_platform.database import DatabaseManager
+    from svr_platform.models import Organization, Ticket, User, Voicemail
+    from svr_platform.seed import seed_initial_data
+    from svr_platform.services.classification import ClassificationResult
+    from svr_platform.services.orchestrator import VoiceGateOrchestrator
+    from svr_platform.services.stt import STTResult
+    from svr_platform.services.transcript_gate import GateResult
+    from svr_platform.taxonomy import TicketStatus
+
+    storage_dir = tmp_path / "storage"
+    cfg = Settings(
+        _env_file=None,
+        SVR_ENV="test",
+        DATABASE_URL=f"sqlite:///{(storage_dir / 'direct.db').as_posix()}",
+        SVR_STORAGE_DIR=storage_dir,
+        SVR_MODELS_DIR=tmp_path / "models",
+    )
+    db_mgr = DatabaseManager(cfg.database_url)
+    db_mgr.create_all()
+    crypto = EncryptionService(cfg.svr_encryption_key)
+
+    with db_mgr.session_factory() as db:
+        seed_initial_data(db, cfg)
+        org = db.query(Organization).first()
+        user = db.query(User).first()
+        assert org is not None and user is not None
+        enc_path = storage_dir / "voicemails" / "direct.wav.enc"
+        enc_path.write_bytes(crypto.encrypt_bytes(b"RIFF...."))
+        vm = Voicemail(
+            organization_id=org.id,
+            file_name="direct.wav",
+            file_path=str(enc_path),
+            format="wav",
+            size_bytes=8,
+            duration_seconds=4.0,
+            sample_rate_hz=16000,
+            channels=1,
+            status=TicketStatus.PROCESSING.value,
+            idempotency_key="direct-test-1",
+            content_sha256="d" * 64,
+            encrypted=True,
+            created_by=user.id,
+        )
+        db.add(vm)
+        db.flush()
+        ticket = Ticket(
+            voicemail_id=vm.id,
+            organization_id=org.id,
+            status=TicketStatus.PROCESSING.value,
+        )
+        db.add(ticket)
+        db.commit()
+
+        class _DirectSTT:
+            canonical_model_name = "cohere-direct"
+            low_memory_mode = False
+
+            def transcribe(self, _wav, file_name: str = "", **_kw) -> STTResult:
+                return STTResult(
+                    file=file_name or "direct.wav",
+                    model="cohere-direct",
+                    text="النت عندي بطيء جدا",
+                    text_norm="النت عندي بطيء جدا",
+                    min_avg_logprob=-0.90,
+                    max_no_speech_prob=0.85,
+                    needs_review=True,
+                    review_reasons="low_logprob",
+                    dup_text_size=1,
+                    stt_confidence_source="logprob",
+                    error="",
+                )
+
+        class _FailIfCalledGate:
+            def verify(self, *_a, **_kw) -> GateResult:
+                raise AssertionError("Transcript gate must not execute when agent is disabled")
+
+        class _DirectClassifier:
+            base_model_id = "marbert-direct"
+
+            def classify(self, text_norm: str, *, confidence_threshold: float = 0.5, file_name: str = "") -> ClassificationResult:
+                assert text_norm == "النت عندي بطيء جدا"
+                return ClassificationResult(
+                    labels={
+                        "complaint_category": "network_and_connectivity",
+                        "complaint_urgency": "high",
+                        "customer_state": "frustrated",
+                        "churn_risk": "not_at_risk",
+                    },
+                    probabilities={
+                        "complaint_category": _dist("complaint_category", "network_and_connectivity", 0.85),
+                        "complaint_urgency": _dist("complaint_urgency", "high", 0.80),
+                        "customer_state": _dist("customer_state", "frustrated", 0.80),
+                        "churn_risk": _dist("churn_risk", "not_at_risk", 0.99),
+                    },
+                    confidence=0.80,
+                    needs_human_review=False,
+                    review_reason=None,
+                    model_version="marbert-direct",
+                    label_sources={f: "model" for f in ("complaint_category", "complaint_urgency", "customer_state", "churn_risk")},
+                )
+
+        orchestrator = VoiceGateOrchestrator(
+            crypto=crypto,
+            stt_service=_DirectSTT(),  # type: ignore[arg-type]
+            transcript_gate=_FailIfCalledGate(),  # type: ignore[arg-type]
+            classifier_service=_DirectClassifier(),  # type: ignore[arg-type]
+            adjudicator=None,
+            memory_service=None,
+            adaptive_reaudit_enabled=False,
+            allow_transcript_edits=False,
+            transcript_gate_enabled=False,
+        )
+        out = orchestrator.run(db, ticket_id=ticket.id)
+        assert out.status == TicketStatus.READY.value
+        assert out.needs_human_review is False
+        assert out.stage_status["verify_transcript"] == "skipped"
+        assert out.stage_status["adjudicate"] == "skipped"
+        assert (out.transcript_verification_json or {}).get("backend_used") == "disabled"
+
+
+def test_escalated_review_rate_alert_uses_total_tickets_not_24h(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+    from fastapi.testclient import TestClient
+    from svr_platform.api.main import create_app
+    from svr_platform.config import Settings
+    from svr_platform.database import DatabaseManager
+    from svr_platform.models import Organization, Ticket, User, Voicemail
+    from svr_platform.seed import seed_initial_data
+    from svr_platform.taxonomy import TicketStatus
+
+    storage_dir = tmp_path / "storage"
+    cfg = Settings(
+        _env_file=None,
+        SVR_ENV="test",
+        DATABASE_URL=f"sqlite:///{(storage_dir / 'total_rate.db').as_posix()}",
+        SVR_STORAGE_DIR=storage_dir,
+        SVR_MODELS_DIR=tmp_path / "models",
+    )
+    db_mgr = DatabaseManager(cfg.database_url)
+    db_mgr.create_all()
+    with db_mgr.session_factory() as db:
+        seed_initial_data(db, cfg)
+        org = db.query(Organization).first()
+        user = db.query(User).first()
+        assert org is not None and user is not None
+        old_ts = datetime.now(timezone.utc) - timedelta(days=5)
+        for i in range(9):
+            vm = Voicemail(
+                organization_id=org.id,
+                file_name=f"old_{i}.wav",
+                file_path=f"old_{i}.wav.enc",
+                format="wav",
+                size_bytes=512,
+                duration_seconds=3.0,
+                sample_rate_hz=16000,
+                channels=1,
+                status=TicketStatus.READY.value,
+                idempotency_key=f"old-{i}",
+                content_sha256=f"{i}" * 64,
+                encrypted=True,
+                created_by=user.id,
+            )
+            db.add(vm)
+            db.flush()
+            db.add(
+                Ticket(
+                    voicemail_id=vm.id,
+                    organization_id=org.id,
+                    status=TicketStatus.READY.value,
+                    confidence=0.9,
+                    complaint_category="balance_and_data",
+                    needs_human_review=False,
+                    created_at=old_ts,
+                )
+            )
+        vm_recent = Voicemail(
+            organization_id=org.id,
+            file_name="recent_low.wav",
+            file_path="recent_low.wav.enc",
+            format="wav",
+            size_bytes=512,
+            duration_seconds=3.0,
+            sample_rate_hz=16000,
+            channels=1,
+            status=TicketStatus.UNASSIGNED.value,
+            idempotency_key="recent-low",
+            content_sha256="f" * 64,
+            encrypted=True,
+            created_by=user.id,
+        )
+        db.add(vm_recent)
+        db.flush()
+        db.add(
+            Ticket(
+                voicemail_id=vm_recent.id,
+                organization_id=org.id,
+                status=TicketStatus.UNASSIGNED.value,
+                confidence=0.25,
+                complaint_category="balance_and_data",
+                needs_human_review=True,
+                review_reason="low_confidence",
+            )
+        )
+        db.commit()
+
+    app = create_app(settings=cfg, db_manager=db_mgr)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "supervisor@telecom.local", "password": cfg.svr_bootstrap_password},
+        )
+        assert login.status_code == 200
+        summary = client.get("/api/monitoring/summary").json()
+        assert summary["human_review_rate"] == 0.1
+        assert summary["human_review_rate_24h"] == 1.0
+        assert not any(a["code"] == "high_human_review_rate" for a in summary["alerts"])
+
+
+def test_customer_state_below_threshold_does_not_block_confident_routing() -> None:
+    from svr_platform.services.classification import validate_and_score_raw_outputs
+    from svr_platform.taxonomy import TRAINED_CLASSES_BY_FIELD
+
+    raw = {
+        "complaint_category": {
+            "label": "cancellation_request",
+            "probabilities": _dist("complaint_category", "cancellation_request", 0.79),
+        },
+        "complaint_urgency": {
+            "label": "low",
+            "probabilities": _dist("complaint_urgency", "low", 0.61),
+        },
+        "customer_state": {
+            "label": "calm",
+            "probabilities": _dist("customer_state", "calm", 0.48),
+        },
+        "churn_risk": {
+            "label": "not_at_risk",
+            "probabilities": _dist("churn_risk", "not_at_risk", 0.99),
+        },
+    }
+    res = validate_and_score_raw_outputs(
+        raw,
+        confidence_threshold=0.50,
+        model_version="UBC-NLP/MARBERTv2:test",
+    )
+    assert abs(res.confidence - 0.48) < 1e-4
+    assert res.needs_human_review is False
+    assert res.review_reason is None
+    assert set(res.probabilities["customer_state"].keys()) == set(TRAINED_CLASSES_BY_FIELD["customer_state"])
+
+
+def test_temperature_scaling_preserves_argmax_and_calibrates_probs() -> None:
+    from svr_platform.services.classification import MARBERTv2ClassifierService
+
+    logits = [0.2, 0.4, 1.8, 0.1]
+    id2label = {0: "calm", 1: "frustrated", 2: "mad", 3: "satisfied"}
+    raw_pred = MARBERTv2ClassifierService._logits_to_prediction(logits, id2label, "customer_state", temperature=1.0)
+    sharp_pred = MARBERTv2ClassifierService._logits_to_prediction(logits, id2label, "customer_state", temperature=0.75)
+    assert raw_pred["label"] == sharp_pred["label"] == "mad"
+    assert sharp_pred["probabilities"]["mad"] > raw_pred["probabilities"]["mad"]
+    assert abs(sum(sharp_pred["probabilities"].values()) - 1.0) <= 0.001
+

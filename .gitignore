@@ -86,6 +86,7 @@ id_ed25519*
 # Model weights and artifacts
 models/*
 !models/CHECKPOINT_MANIFEST.json
+!models/temperature_calibration_seed99.json
 model_artifacts/
 checkpoints/
 weights/

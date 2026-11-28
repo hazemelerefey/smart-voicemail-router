@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..taxonomy import TRAINED_CLASSES_BY_FIELD
 from .classification import (
     CLASSIFICATION_FIELDS,
+    ROUTING_CRITICAL_FIELDS,
     ClassificationResult,
     validate_and_score_raw_outputs,
 )
@@ -252,6 +253,7 @@ class ClassificationAdjudicator:
         triggers: list[str] = []
         low_norm = normalize_transcript(text_norm)
 
+        fallback_only = self.conf_trigger <= confidence_threshold and self.margin_trigger <= 0.0
         for field_name in CLASSIFICATION_FIELDS:
             lbl = marbert_result.labels.get(field_name)
             probs = marbert_result.probabilities.get(field_name) or {}
@@ -259,10 +261,13 @@ class ClassificationAdjudicator:
             p1 = float(ranked[0]) if ranked else 0.0
             p2 = float(ranked[1]) if len(ranked) > 1 else 0.0
 
+            if fallback_only and field_name not in ROUTING_CRITICAL_FIELDS:
+                continue
+
             if lbl is None or p1 < max(self.conf_trigger, confidence_threshold):
                 flagged_fields.append(field_name)
                 triggers.append(f"{field_name}:low_prob({p1:.2f})")
-            elif (p1 - p2) < self.margin_trigger:
+            elif self.margin_trigger > 0.0 and (p1 - p2) < self.margin_trigger:
                 flagged_fields.append(field_name)
                 triggers.append(f"{field_name}:narrow_margin({p1 - p2:.2f})")
 
@@ -375,6 +380,30 @@ class ClassificationAdjudicator:
                 latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             )
 
+        # Fast-path in fallback-only mode before paying Ollama embedding/LLM cost
+        low_norm_pre = normalize_transcript(text_norm)
+        churn_cue_pre = any(normalize_transcript(cue) in low_norm_pre for cue in CHURN_RISK_ARABIC_CUES)
+        if (
+            self.conf_trigger <= confidence_threshold
+            and self.margin_trigger <= 0.0
+            and not marbert_result.needs_human_review
+            and not gate_result.needs_human_review
+            and not gate_result.correction_applied
+            and not (churn_cue_pre and marbert_result.labels.get("churn_risk") == "not_at_risk")
+        ):
+            return AdjudicationResult(
+                mode="fast_verified",
+                classification_result=marbert_result,
+                marbert_original_labels=orig_labels,
+                changed_fields=[],
+                flagged_fields=[],
+                trigger_reasons=["all_routing_heads_calibrated_ok"],
+                reasoning="Calibrated MARBERTv2 routing heads passed threshold; skipped fallback LLM.",
+                memory_episodes_used=0,
+                max_episode_similarity=0.0,
+                latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            )
+
         episodic_res = (
             self.memory_service.retrieve_similar_episodes(
                 db,
@@ -396,7 +425,7 @@ class ClassificationAdjudicator:
         )
 
         # Fast-verify path when all heads are confident, aligned with kNN, and no churn/gate trigger fired
-        if not flagged_fields and marbert_result.confidence >= confidence_threshold:
+        if not flagged_fields and not marbert_result.needs_human_review:
             if self.low_memory_mode:
                 self.unload()
             return AdjudicationResult(
@@ -481,14 +510,8 @@ class ClassificationAdjudicator:
             if llm_label == m_label or m_label is None:
                 chosen = llm_label
                 label_sources[field_name] = "model" if m_label is not None else "agent"
-                if field_name in flagged_fields:
-                    fused = 0.45 * p_llm + 0.35 * p_m + 0.20 * (p_knn_llm if knn_field else p_llm)
-                    target_p = max(p_m, min(0.95, fused))
-                    calibrated = _recalibrate_probabilities(
-                        m_probs, chosen_label=chosen, target_prob=target_p, classes=classes
-                    )
-                else:
-                    calibrated = m_probs
+                # Never inflate MARBERT probabilities when the label did not change
+                calibrated = m_probs
             else:
                 allow_override = False
                 if field_name == "churn_risk":
@@ -540,18 +563,8 @@ class ClassificationAdjudicator:
                 else:
                     chosen = m_label
                     label_sources[field_name] = "model"
-                    if field_name in flagged_fields and not llm_out.escalate_to_human and (
-                        p_knn_m >= 0.25 or p_m >= 0.35
-                    ):
-                        target_p = max(
-                            p_m,
-                            min(0.85, 0.55 * max(p_m, 0.50) + 0.45 * max(p_knn_m, 0.58)),
-                        )
-                        calibrated = _recalibrate_probabilities(
-                            m_probs, chosen_label=chosen, target_prob=target_p, classes=classes
-                        )
-                    else:
-                        calibrated = m_probs
+                    # Preserve true MARBERT probabilities when override criteria are not met
+                    calibrated = m_probs
 
             new_raw_outputs[field_name] = {"label": chosen, "probabilities": calibrated}
 

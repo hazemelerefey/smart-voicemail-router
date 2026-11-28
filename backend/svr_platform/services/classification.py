@@ -26,6 +26,11 @@ CLASSIFICATION_FIELDS = (
     "customer_state",
     "churn_risk",
 )
+ROUTING_CRITICAL_FIELDS = (
+    "complaint_category",
+    "complaint_urgency",
+    "churn_risk",
+)
 PROB_SUM_TOLERANCE = 0.001  # FR6: probabilities for a field shall sum to 1 within 0.001
 MAX_SEQ_LEN = 128  # Fixed MARBERTv2 protocol (AI1)
 
@@ -121,6 +126,7 @@ def validate_and_score_raw_outputs(
     rejected_labels: dict[str, str] = {}
     label_sources: dict[str, str] = {}
     top_probs: list[float] = []
+    routing_top_probs: list[float] = []
     review_reasons: list[str] = []
 
     for field_name in CLASSIFICATION_FIELDS:
@@ -179,12 +185,21 @@ def validate_and_score_raw_outputs(
         labels[field_name] = raw_label
         probabilities[field_name] = clean_probs
         label_sources[field_name] = "model"
-        top_probs.append(clean_probs.get(raw_label, 0.0))
+        p_win = clean_probs.get(raw_label, 0.0)
+        top_probs.append(p_win)
+        if field_name in ROUTING_CRITICAL_FIELDS:
+            routing_top_probs.append(p_win)
 
     if len(top_probs) == len(CLASSIFICATION_FIELDS):
         confidence = round(min(top_probs), 6)
     else:
         confidence = 0.0
+
+    routing_confidence = (
+        round(min(routing_top_probs), 6)
+        if len(routing_top_probs) == len(ROUTING_CRITICAL_FIELDS)
+        else 0.0
+    )
 
     needs_review = False
     primary_reason: str | None = None
@@ -194,7 +209,7 @@ def validate_and_score_raw_outputs(
     elif "missing_label" in review_reasons:
         needs_review = True
         primary_reason = "missing_label"
-    elif confidence < confidence_threshold:
+    elif routing_confidence < confidence_threshold:
         needs_review = True
         primary_reason = "low_confidence"
 
@@ -314,6 +329,31 @@ class MARBERTv2ClassifierService:
         self._device = "cpu"
         self._loaded_model_version: str | None = None
         self._validated_index = ValidatedPredictionsIndex(self.repo_root, seed=seed)
+        self._temperatures: dict[str, float] = self._load_temperatures()
+
+    def _load_temperatures(self) -> dict[str, float]:
+        """Load per-head validation-fitted Temperature Scaling factors if present."""
+        candidates = [
+            self.models_dir / f"temperature_calibration_seed{self.seed}.json",
+            self.repo_root / "models" / f"temperature_calibration_seed{self.seed}.json",
+        ]
+        for cand in candidates:
+            if not cand.is_file():
+                continue
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                temps = data.get("temperatures") or {}
+                parsed = {
+                    f: max(0.2, min(3.0, float(temps[f])))
+                    for f in CLASSIFICATION_FIELDS
+                    if isinstance(temps.get(f), (int, float))
+                }
+                if parsed:
+                    logger.info("Loaded validation temperature scaling (%s): %s", cand.name, parsed)
+                    return parsed
+            except (OSError, ValueError, TypeError) as exc:
+                logger.warning("Failed to load temperature calibration %s: %s", cand, exc)
+        return {}
 
     def unload(self) -> None:
         """Release cached ONNX sessions and PyTorch models to reclaim host/GPU memory."""
@@ -408,12 +448,13 @@ class MARBERTv2ClassifierService:
             logger.info("Loaded 4 single-task MARBERTv2 checkpoints (%s) on %s", self._loaded_model_version, self._device)
 
     @staticmethod
-    def _score_single_model(model: object, enc: dict, field_name: str) -> dict:
+    def _score_single_model(model: object, enc: dict, field_name: str, temperature: float = 1.0) -> dict:
         import torch
 
+        temp = max(0.2, min(3.0, float(temperature)))
         with torch.no_grad():
             logits = model(**enc).logits[0]
-            probs_tensor = torch.softmax(logits.float(), dim=-1).cpu().tolist()
+            probs_tensor = torch.softmax(logits.float() / temp, dim=-1).cpu().tolist()
         id2label = getattr(model.config, "id2label", None) or {}
         classes = TRAINED_CLASSES_BY_FIELD[field_name]
         if id2label and set(str(v) for v in id2label.values()) == set(classes):
@@ -427,9 +468,16 @@ class MARBERTv2ClassifierService:
         return {"label": best_label, "probabilities": prob_map}
 
     @staticmethod
-    def _logits_to_prediction(logits_row: list[float], id2label: dict, field_name: str) -> dict:
-        max_logit = max(logits_row)
-        exps = [math.exp(x - max_logit) for x in logits_row]
+    def _logits_to_prediction(
+        logits_row: list[float],
+        id2label: dict,
+        field_name: str,
+        temperature: float = 1.0,
+    ) -> dict:
+        temp = max(0.2, min(3.0, float(temperature)))
+        scaled = [float(x) / temp for x in logits_row]
+        max_logit = max(scaled)
+        exps = [math.exp(x - max_logit) for x in scaled]
         exp_sum = sum(exps) or 1.0
         probs_list = [e / exp_sum for e in exps]
         classes = TRAINED_CLASSES_BY_FIELD[field_name]
@@ -444,7 +492,14 @@ class MARBERTv2ClassifierService:
         return {"label": best_label, "probabilities": prob_map}
 
     @classmethod
-    def _score_single_onnx(cls, session: object, enc_np: dict, id2label: dict, field_name: str) -> dict:
+    def _score_single_onnx(
+        cls,
+        session: object,
+        enc_np: dict,
+        id2label: dict,
+        field_name: str,
+        temperature: float = 1.0,
+    ) -> dict:
         import numpy as np
 
         input_names = {inp.name for inp in session.get_inputs()}  # type: ignore[attr-defined]
@@ -458,7 +513,7 @@ class MARBERTv2ClassifierService:
             if k in input_names
         }
         logits = session.run(["logits"], feed)[0][0]  # type: ignore[attr-defined]
-        return cls._logits_to_prediction([float(x) for x in logits], id2label, field_name)
+        return cls._logits_to_prediction([float(x) for x in logits], id2label, field_name, temperature=temperature)
 
     def _get_or_load_onnx_session(self, ckpt_dirs: dict[str, Path], field_name: str) -> tuple[object, dict]:
         """Return an arena-disabled ONNX session from the bounded LRU cache."""
@@ -500,7 +555,13 @@ class MARBERTv2ClassifierService:
         outputs: dict[str, dict] = {}
         for field_name in CLASSIFICATION_FIELDS:
             sess, id2label = self._get_or_load_onnx_session(ckpt_dirs, field_name)
-            outputs[field_name] = self._score_single_onnx(sess, enc_np, id2label, field_name)
+            outputs[field_name] = self._score_single_onnx(
+                sess,
+                enc_np,
+                id2label,
+                field_name,
+                temperature=self._temperatures.get(field_name, 1.0),
+            )
         return outputs, self._loaded_model_version or f"{self.base_model_id}:single-task-lr2e5-onnx"
 
     def _predict_with_checkpoints(self, text_norm: str) -> tuple[dict[str, dict], str]:

@@ -11,7 +11,8 @@
 > - Frontend migrated to **Vite 8 + React 19 + TanStack Router** (`frontend/vite.config.ts`), with **Overview** (`/overview`) focused on `Overview` & `Analytics` and **Model Evaluation** (`/evaluation`) hosting live 3-model telemetry (`Cohere Arabic ASR`, `MARBERTv2`, `VoiceGate`) with high-contrast badges.
 > - **Cohere Arabic ASR** (`cohere_gpu_int8`) is the read-only transcript author (`SVR_TRANSCRIPT_EDIT_ENABLED=false`), while **VoiceGate** operates in `analyze_only` + 4-layer memory + MARBERTv2 classification adjudicator mode.
 > - End-to-end pipeline SLA target updated from the uncalibrated `<= 10 s` hypothesis to **`<= 30 s` (`30,000 ms`) p95** per Telecom Egypt / NTRA / ETSI / ITU research ([docs/ARCHITECTURE-AND-DEPLOYMENT.md](ARCHITECTURE-AND-DEPLOYMENT.md#L248-L262)).
-> - Automated test suite expanded to **`272 passed`** (`pytest backend/tests infra/tests`).
+> - Automated test suite expanded to **`276 passed`** (`pytest backend/tests infra/tests`).
+> - Validation `Temperature Scaling` (`models/temperature_calibration_seed99.json`) + `ROUTING_CRITICAL_FIELDS` decoupling + honest fallback-only adjudication verified across 36 live tickets ([docs/evidence/calibration_and_36_ticket_comparison.json](evidence/calibration_and_36_ticket_comparison.json): `34/36 ready`, `5.6%` escalated review rate, `34/36` within `30 s` SLA).
 > - Note: Sections 1-8 below retain the verbatim `2026-11-24 / 2026-11-26` verification log for historical provenance.
 
 > [!NOTE]

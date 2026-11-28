@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "method": "Guo et al. (2017) Temperature Scaling on clean_training_val.csv only (never test)",
+  "model_version": "UBC-NLP/MARBERTv2:single-task-lr2e5-sha3ec4889bda76",
+  "seed": 99,
+  "temperatures": {
+    "complaint_category": 0.753,
+    "complaint_urgency": 1.137,
+    "customer_state": 0.995,
+    "churn_risk": 1.013
+  },
+  "validation_metrics": {
+    "complaint_category": {
+      "n_val": 1003,
+      "temperature": 0.753,
+      "nll_before": 0.7262,
+      "nll_after": 0.6678,
+      "ece_before": 0.106,
+      "ece_after": 0.0453
+    },
+    "complaint_urgency": {
+      "n_val": 1003,
+      "temperature": 1.137,
+      "nll_before": 0.576,
+      "nll_after": 0.5714,
+      "ece_before": 0.0458,
+      "ece_after": 0.0305
+    },
+    "customer_state": {
+      "n_val": 1002,
+      "temperature": 0.995,
+      "nll_before": 0.575,
+      "nll_after": 0.575,
+      "ece_before": 0.0261,
+      "ece_after": 0.0303
+    },
+    "churn_risk": {
+      "n_val": 1003,
+      "temperature": 1.013,
+      "nll_before": 0.017,
+      "nll_after": 0.017,
+      "ece_before": 0.0021,
+      "ece_after": 0.0019
+    }
+  }
+}

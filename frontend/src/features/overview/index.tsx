@@ -165,10 +165,9 @@ export function OverviewPage() {
   const stateDist = summary?.classification_distribution?.customer_state ?? {}
   const churnDist = summary?.classification_distribution?.churn_risk ?? {}
 
-  const has24h = (summary?.tickets_last_24h ?? 0) > 0
   const hasAnyTickets = (summary?.total_tickets ?? 0) > 0
-  const displayReviewRate = has24h ? (summary?.human_review_rate_24h ?? 0) : (summary?.human_review_rate ?? 0)
-  const p95Display = has24h ? summary?.end_to_end_latency_24h_ms?.p95 : summary?.end_to_end_latency_ms?.p95
+  const displayReviewRate = summary?.human_review_rate ?? 0
+  const p95Display = summary?.end_to_end_latency_ms?.p95
   const qaSampledCount = summary?.qa_sampled_count ?? 0
   const qaSampleRate = summary?.qa_sample_rate ?? 0
   const reviewOk = displayReviewRate <= REVIEW_RATE_TARGET
@@ -242,7 +241,7 @@ export function OverviewPage() {
             <KpiCard
               title={L('Voicemails Processed', 'الرسائل المعالجة')}
               icon={Activity}
-              value={has24h ? (summary?.tickets_last_24h ?? 0) : (summary?.total_tickets ?? 0)}
+              value={summary?.total_tickets ?? 0}
               pill={{ label: wsStatus === 'connected' ? L('Live WS', 'مباشر') : L('Live', 'متصل'), tone: 'blue' }}
             >
               {L(

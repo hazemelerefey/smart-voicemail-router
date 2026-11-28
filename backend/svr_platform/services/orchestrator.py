@@ -105,6 +105,7 @@ class VoiceGateOrchestrator:
         adaptive_reaudit_enabled: bool = True,
         adaptive_reaudit_category_threshold: float = 0.60,
         allow_transcript_edits: bool = False,
+        transcript_gate_enabled: bool = True,
     ) -> None:
         self.agent_name = AGENT_NAME
         self.crypto = crypto
@@ -116,6 +117,57 @@ class VoiceGateOrchestrator:
         self.adaptive_reaudit_enabled = bool(adaptive_reaudit_enabled)
         self.adaptive_reaudit_category_threshold = float(adaptive_reaudit_category_threshold)
         self.allow_transcript_edits = bool(allow_transcript_edits)
+        self.transcript_gate_enabled = bool(transcript_gate_enabled)
+
+    def _direct_passthrough(self, stt_res: STTResult) -> GateResult:
+        """Pass raw STT transcript straight to MARBERTv2 when the agent review station is disabled."""
+        t0 = time.perf_counter()
+        raw_clean = " ".join((stt_res.text or "").strip().split())
+        if not raw_clean:
+            return GateResult(
+                agent_name="Direct Pipeline",
+                model=stt_res.model,
+                backend_used="disabled",
+                status="skipped_empty",
+                raw_text=stt_res.text,
+                final_text="",
+                final_text_norm="",
+                language_mix="arabic",
+                correction_applied=False,
+                rounds_run=0,
+                confidence=0.0,
+                convergence_reason="empty_transcript",
+                needs_human_review=True,
+                review_reason="uncertain_transcript",
+                signal_summary={},
+                changes=[],
+                trace=[],
+                latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                error="Raw ASR transcript was empty.",
+            )
+        final_norm = (stt_res.text_norm or "").strip() or normalize_transcript(raw_clean)
+        lang_mix = detect_language_mix(raw_clean)
+        return GateResult(
+            agent_name="Direct Pipeline",
+            model=stt_res.model,
+            backend_used="disabled",
+            status="skipped",
+            raw_text=stt_res.text,
+            final_text=raw_clean,
+            final_text_norm=final_norm,
+            language_mix=lang_mix,
+            correction_applied=False,
+            rounds_run=0,
+            confidence=1.0,
+            convergence_reason="agent_disabled_direct_pipeline",
+            needs_human_review=False,
+            review_reason=None,
+            signal_summary={},
+            changes=[],
+            trace=[],
+            latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            error="",
+        )
 
     def _analyze_transcript_readonly(self, stt_res: STTResult) -> GateResult:
         """Analyze STT transcript quality without altering Cohere ASR output."""
@@ -401,8 +453,8 @@ class VoiceGateOrchestrator:
         db.commit()
         self._emit_event(on_update, event_type="ticket_stage_update", ticket=ticket, extra={"stage": "transcribe"})
 
-        # 2. Stage: Transcript Analysis (Cohere ASR is authoritative unless edits are explicitly enabled)
-        if self.allow_transcript_edits:
+        # 2. Stage: Transcript Gate (disabled -> direct passthrough; edits off -> read-only analysis)
+        if self.allow_transcript_edits and self.transcript_gate_enabled:
             verify_kwargs: dict[str, Any] = {
                 "min_avg_logprob": stt_res.min_avg_logprob,
                 "max_no_speech_prob": stt_res.max_no_speech_prob,
@@ -418,12 +470,21 @@ class VoiceGateOrchestrator:
                 stt_res.text,
                 **verify_kwargs,
             )
-        else:
+            gate_ms = round(float(gate_res.latency_ms), 2)
+            stage_timing_ms["verify_transcript"] = gate_ms
+            stage_status["verify_transcript"] = "flagged" if gate_res.needs_human_review else "ok"
+        elif self.transcript_gate_enabled:
             verify_kwargs = {}
             gate_res = self._analyze_transcript_readonly(stt_res)
-        gate_ms = round(float(gate_res.latency_ms), 2)
-        stage_timing_ms["verify_transcript"] = gate_ms
-        stage_status["verify_transcript"] = "flagged" if gate_res.needs_human_review else "ok"
+            gate_ms = round(float(gate_res.latency_ms), 2)
+            stage_timing_ms["verify_transcript"] = gate_ms
+            stage_status["verify_transcript"] = "flagged" if gate_res.needs_human_review else "ok"
+        else:
+            verify_kwargs = {}
+            gate_res = self._direct_passthrough(stt_res)
+            gate_ms = 0.0
+            stage_timing_ms["verify_transcript"] = 0.0
+            stage_status["verify_transcript"] = "skipped"
         plan.completed_steps.append("verify_transcript")
 
         ticket.transcript = gate_res.final_text
@@ -431,28 +492,29 @@ class VoiceGateOrchestrator:
         ticket.language_mix = gate_res.language_mix
         ticket.transcript_verification_json = gate_res.to_report_dict()
 
-        log_ai_stage(
-            db,
-            organization_id=org_id,
-            ticket_id=ticket.id,
-            stage="verify_transcript",
-            model=f"{gate_res.model} ({self.agent_name})",
-            input_ref=f"voicemail:{voicemail.id}:stt_v1",
-            output={
-                "agent_name": self.agent_name,
-                "status": gate_res.status,
-                "backend_used": gate_res.backend_used,
-                "correction_applied": gate_res.correction_applied,
-                "rounds_run": gate_res.rounds_run,
-                "confidence": gate_res.confidence,
-                "convergence_reason": gate_res.convergence_reason,
-                "needs_human_review": gate_res.needs_human_review,
-                "review_reason": gate_res.review_reason,
-                "changes_count": len(gate_res.changes),
-                "error": gate_res.error,
-            },
-            latency_ms=int(gate_ms),
-        )
+        if self.transcript_gate_enabled:
+            log_ai_stage(
+                db,
+                organization_id=org_id,
+                ticket_id=ticket.id,
+                stage="verify_transcript",
+                model=f"{gate_res.model} ({self.agent_name})",
+                input_ref=f"voicemail:{voicemail.id}:stt_v1",
+                output={
+                    "agent_name": self.agent_name,
+                    "status": gate_res.status,
+                    "backend_used": gate_res.backend_used,
+                    "correction_applied": gate_res.correction_applied,
+                    "rounds_run": gate_res.rounds_run,
+                    "confidence": gate_res.confidence,
+                    "convergence_reason": gate_res.convergence_reason,
+                    "needs_human_review": gate_res.needs_human_review,
+                    "review_reason": gate_res.review_reason,
+                    "changes_count": len(gate_res.changes),
+                    "error": gate_res.error,
+                },
+                latency_ms=int(gate_ms),
+            )
         if gate_res.correction_applied or gate_res.needs_human_review:
             record_audit_event(
                 db,
@@ -632,6 +694,9 @@ class VoiceGateOrchestrator:
                         "reasoning": adj_res.reasoning,
                     },
                 )
+        elif not self.transcript_gate_enabled:
+            stage_status["adjudicate"] = "skipped"
+            stage_timing_ms["adjudicate"] = 0.0
 
         ticket.complaint_category = cls_res.labels["complaint_category"]
         ticket.complaint_urgency = cls_res.labels["complaint_urgency"]
@@ -660,13 +725,14 @@ class VoiceGateOrchestrator:
             },
             latency_ms=int(cls_ms),
         )
+        actor_name = self.agent_name if (self.transcript_gate_enabled or adj_res is not None) else "system"
         record_audit_event(
             db,
             organization_id=org_id,
             entity_type="ticket",
             entity_id=ticket.id,
             action="classified",
-            actor=self.agent_name,
+            actor=actor_name,
             old_value=None,
             new_value={
                 "labels": cls_res.labels,
@@ -915,7 +981,7 @@ class VoiceGateOrchestrator:
             entity_type="ticket",
             entity_id=ticket.id,
             action="status_changed",
-            actor=self.agent_name,
+            actor=actor_name,
             old_value={"status": "processing"},
             new_value={
                 "status": ticket.status,

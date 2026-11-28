@@ -1,0 +1,100 @@
+{
+  "recorded_at_utc": "2026-11-28T23:32:00Z",
+  "dataset_integrity": {
+    "calibration_split": "validation (clean_training_val.csv, n=1003, customer_state n=1002)",
+    "test_split_touched": false,
+    "calibration_artifact": "models/temperature_calibration_seed99.json"
+  },
+  "validation_temperature_scaling": {
+    "complaint_category": {
+      "temperature": 0.753,
+      "nll_before": 0.7262,
+      "nll_after": 0.6678,
+      "ece_before": 0.106,
+      "ece_after": 0.0453
+    },
+    "complaint_urgency": {
+      "temperature": 1.137,
+      "nll_before": 0.576,
+      "nll_after": 0.5714,
+      "ece_before": 0.0458,
+      "ece_after": 0.0305
+    },
+    "customer_state": {
+      "temperature": 0.995,
+      "nll_before": 0.575,
+      "nll_after": 0.575,
+      "ece_before": 0.0261,
+      "ece_after": 0.0303
+    },
+    "churn_risk": {
+      "temperature": 1.013,
+      "nll_before": 0.017,
+      "nll_after": 0.017,
+      "ece_before": 0.0021,
+      "ece_after": 0.0019
+    }
+  },
+  "live_36_ticket_comparison": {
+    "total_tickets": 36,
+    "mode_1_legacy_agent_full": {
+      "config": "AGENTIC_GATE_ENABLED=true, SVR_ADJUDICATOR_CONF_TRIGGER=0.68, SVR_ADJUDICATOR_MARGIN_TRIGGER=0.25, confidence_boost=legacy",
+      "ready": 36,
+      "unassigned": 0,
+      "escalated_review": 0,
+      "escalated_review_rate": 0.0,
+      "p50_ms": 16340.71,
+      "p95_ms": 69867.99,
+      "max_ms": 93114.41,
+      "within_30s_sla_count": 27,
+      "within_30s_sla_rate": 0.75
+    },
+    "mode_2_direct_pipeline_no_agent": {
+      "config": "AGENTIC_GATE_ENABLED=false, SVR_ADJUDICATOR_ENABLED=false, raw_marbert_only",
+      "ready": 27,
+      "unassigned": 9,
+      "escalated_review": 9,
+      "escalated_review_rate": 0.25,
+      "p50_ms": 10097.19,
+      "p95_ms": 15407.45,
+      "mean_ms": 11172.66,
+      "max_ms": 22806.68,
+      "within_30s_sla_count": 36,
+      "within_30s_sla_rate": 1.0
+    },
+    "mode_3_calibrated_decoupled_honest_fallback": {
+      "config": "AGENTIC_GATE_ENABLED=false, temperature_scaling=seed99, routing_critical_fields=(complaint_category,complaint_urgency,churn_risk), SVR_ADJUDICATOR_ENABLED=true, SVR_ADJUDICATOR_CONF_TRIGGER=0.50, SVR_ADJUDICATOR_MARGIN_TRIGGER=0.0, no_fake_confidence_boost=true",
+      "ready": 34,
+      "unassigned": 2,
+      "escalated_review": 2,
+      "escalated_review_rate": 0.0556,
+      "qa_sampled": 2,
+      "p50_ms": 12358.7,
+      "p95_ms": 43587.3,
+      "mean_ms": 16602.45,
+      "max_ms": 64729.18,
+      "within_30s_sla_count": 34,
+      "within_30s_sla_rate": 0.9444,
+      "adjudicator_modes": {
+        "fast_verified": 31,
+        "adjudicated": 5
+      },
+      "remaining_escalated_tickets": [
+        {
+          "ticket_prefix": "8eb5d202",
+          "complaint_category": "billing_and_charges",
+          "confidence": 0.312587,
+          "review_reason": "low_confidence",
+          "changed_fields": []
+        },
+        {
+          "ticket_prefix": "d18eb2ea",
+          "complaint_category": "other",
+          "confidence": 0.294245,
+          "review_reason": "low_confidence",
+          "changed_fields": []
+        }
+      ]
+    }
+  }
+}

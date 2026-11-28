@@ -530,6 +530,7 @@ def _run_pipeline_bg(app: FastAPI, ticket_id: str) -> None:
                 adaptive_reaudit_enabled=cfg.adaptive_reaudit_enabled,
                 adaptive_reaudit_category_threshold=cfg.adaptive_reaudit_category_threshold,
                 allow_transcript_edits=cfg.transcript_edit_enabled,
+                transcript_gate_enabled=cfg.agentic_gate_enabled,
             )
             prom["pipeline_runs"].labels(status=ticket.status).inc()
             prom["pipeline_duration"].observe(max(0.0, ticket.processing_ms / 1000.0))
@@ -2283,29 +2284,29 @@ def create_app(
         stage_stats = {s: _latency_stats(vals) for s, vals in stage_samples.items()}
 
         alerts: list[MonitoringAlert] = []
-        if tickets_24h and review_rate_24h > 0.20:
+        if total_tickets and review_rate > 0.20:
             alerts.append(
                 MonitoringAlert(
                     code="high_human_review_rate",
                     severity="warning",
                     message=(
-                        f"24h human review rate is {review_rate_24h * 100:.1f}%, "
-                        "exceeding the 20.0% alert threshold."
+                        f"Escalated human review rate is {review_rate * 100:.1f}% "
+                        f"({flagged_total}/{total_tickets}), exceeding the 20.0% alert threshold."
                     ),
-                    value=review_rate_24h,
+                    value=review_rate,
                     threshold=0.20,
                 )
             )
-        if e2e_latencies_24h and e2e_stats_24h["p95"] > PIPELINE_P95_LATENCY_TARGET_MS:
+        if e2e_latencies and e2e_stats["p95"] > PIPELINE_P95_LATENCY_TARGET_MS:
             alerts.append(
                 MonitoringAlert(
                     code="high_p95_latency",
                     severity="critical",
                     message=(
-                        f"24h p95 end-to-end latency is {e2e_stats_24h['p95']:.0f} ms, "
+                        f"Pipeline p95 end-to-end latency is {e2e_stats['p95']:.0f} ms, "
                         "exceeding the 30,000 ms (30 s) latency target."
                     ),
-                    value=e2e_stats_24h["p95"],
+                    value=e2e_stats["p95"],
                     threshold=PIPELINE_P95_LATENCY_TARGET_MS,
                 )
             )
@@ -2567,7 +2568,9 @@ def create_app(
                     ticket_id=t.id,
                     file_name=vm.file_name if vm else "",
                     gate_status=str(tv.get("status") or v_out.get("status") or "verified"),
-                    adjudicator_mode=str(adj_out.get("mode") or "fast_verified"),
+                    adjudicator_mode=str(
+                        adj_out.get("mode") or ("disabled" if str(tv.get("status") or "") == "skipped" else "fast_verified")
+                    ),
                     changed_fields=[str(c) for c in (adj_out.get("changed_fields") or [])],
                     memory_episodes_used=int(adj_out.get("memory_episodes_used") or 0),
                     max_episode_similarity=round(float(adj_out.get("max_episode_similarity") or 0.0), 4),
@@ -2600,11 +2603,12 @@ def create_app(
 
         total_adj = len(adj_logs)
         agreement_rate = round((total_adj - override_count) / total_adj, 4) if total_adj else 1.0
+        orch_status = "online" if adj_svc.enabled else ("verify_only" if cfg.agentic_gate_enabled else "disabled")
         orchestrator_telemetry = OrchestratorModelTelemetry(
             name="VoiceGate Cognitive Orchestrator",
             model_id=cfg.qwen_model_id,
             embed_model=cfg.ollama_embed_model,
-            status="online" if adj_svc.enabled else "verify_only",
+            status=orch_status,
             total_runs=max(len(verify_logs), len(adj_logs)),
             fast_path_count=fast_path_count,
             repaired_count=repaired_count,
