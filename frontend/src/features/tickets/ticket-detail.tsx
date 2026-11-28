@@ -435,13 +435,12 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
               </div>
               {ticket.transcript_verification && (
                 <Badge
-                  variant='outline'
                   className={
                     ticket.transcript_verification.needs_human_review
-                      ? 'gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      ? 'gap-1 border-transparent bg-[#EF6C00] font-semibold text-white'
                       : ticket.transcript_verification.correction_applied
-                        ? 'gap-1 border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-sky-300'
-                        : 'gap-1 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        ? 'gap-1 border-transparent bg-[#2979FF] font-semibold text-white'
+                        : 'gap-1 border-transparent bg-[#00C853] font-semibold text-white'
                   }
                 >
                   <CheckCircle2 className='size-3 shrink-0' />
@@ -634,9 +633,9 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
                       {info.title}
                     </span>
                     <Badge
-                      variant={src === 'human' ? 'default' : src === 'agent' ? 'outline' : 'secondary'}
+                      variant={src === 'human' || src === 'agent' ? 'default' : 'secondary'}
                       className={`gap-1 text-[11px] ${
-                        src === 'agent' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : ''
+                        src === 'agent' ? 'border-transparent bg-[#00C853] font-semibold text-white' : ''
                       }`}
                     >
                       {src === 'human' ? <UserCheck className='size-3' /> : <Bot className='size-3' />}

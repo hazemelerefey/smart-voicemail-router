@@ -266,7 +266,7 @@ export function AccountPage() {
             <div className='grid gap-3 sm:grid-cols-2'>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
                 <span className='text-muted-foreground'>{L('Session Cookie', 'ملف الجلسة')}</span>
-                <span className='inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400'>
+                <span className='inline-flex items-center gap-1.5 font-semibold text-[#008A3E] dark:text-[#00E676]'>
                   <CheckCircle2 className='size-3.5' />
                   HttpOnly + CSRF
                 </span>

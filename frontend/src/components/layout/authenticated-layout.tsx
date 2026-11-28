@@ -74,7 +74,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
             {settings && !settings.auto_routing_enabled && (
               <div
                 role='alert'
-                className='flex flex-wrap items-center justify-between gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive'
+                className='flex flex-wrap items-center justify-between gap-2 border-b border-[#D50000]/30 dark:border-[#FF5252]/40 bg-transparent px-4 py-2.5 text-sm font-semibold text-[#D50000] dark:text-[#FF5252]'
               >
                 <div className='flex items-center gap-2'>
                   <ShieldOff className='size-4 shrink-0' />

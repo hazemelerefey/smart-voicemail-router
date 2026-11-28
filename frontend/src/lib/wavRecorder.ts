@@ -223,8 +223,9 @@ export class BrowserWavRecorder {
         this.stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
           },
         });
       } catch (constraintErr) {
@@ -258,6 +259,7 @@ export class BrowserWavRecorder {
       this.silentGain.connect(this.audioCtx.destination);
 
       let usingWorklet = false;
+      this.active = true;
       if (typeof AudioWorkletNode !== "undefined" && this.audioCtx.audioWorklet) {
         try {
           await this.audioCtx.audioWorklet.addModule(WORKLET_MODULE_PATH);
@@ -289,7 +291,6 @@ export class BrowserWavRecorder {
       if (!usingWorklet) {
         this.setupScriptProcessorFallback();
       }
-      this.active = true;
     } catch (err) {
       this.abort();
       throw mapMediaError(err);
