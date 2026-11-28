@@ -11,7 +11,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-svr}
       POSTGRES_USER: ${POSTGRES_USER:-svr}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - svr_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -53,11 +53,11 @@ services:
       SVR_ENV: ${SVR_ENV:-production}
       SVR_ORG_NAME: ${SVR_ORG_NAME:-Egypt Telecom Care}
       SVR_ORG_SLUG: ${SVR_ORG_SLUG:-egypt-telecom-care}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-svr}:${POSTGRES_PASSWORD:-change_me_postgres_password}@postgres:5432/${POSTGRES_DB:-svr}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-svr}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-svr}
       REDIS_URL: redis://redis:6379/0
-      SVR_SECRET_KEY: ${SVR_SECRET_KEY:-replace-with-32-byte-random-secret}
-      SVR_ENCRYPTION_KEY: ${SVR_ENCRYPTION_KEY:-replace-with-url-safe-base64-fernet-key}
-      SVR_BOOTSTRAP_PASSWORD: ${SVR_BOOTSTRAP_PASSWORD:-ChangeMeTelecom2026!}
+      SVR_SECRET_KEY: ${SVR_SECRET_KEY:?Set SVR_SECRET_KEY in .env}
+      SVR_ENCRYPTION_KEY: ${SVR_ENCRYPTION_KEY:?Set SVR_ENCRYPTION_KEY in .env}
+      SVR_BOOTSTRAP_PASSWORD: ${SVR_BOOTSTRAP_PASSWORD:?Set SVR_BOOTSTRAP_PASSWORD in .env}
       SVR_COOKIE_SECURE: ${SVR_COOKIE_SECURE:-true}
       SVR_TRUST_PROXY: ${SVR_TRUST_PROXY:-true}
       SVR_CORS_ORIGINS: ${SVR_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
@@ -72,10 +72,13 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       SVR_ALLOW_DOCKER_OLLAMA: "1"
       QWEN_MODEL_ID: ${QWEN_MODEL_ID:-qwen2.5:3b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-bge-m3:latest}
+      SVR_TRANSCRIPT_EDIT_ENABLED: ${SVR_TRANSCRIPT_EDIT_ENABLED:-false}
       AGENTIC_GATE_ENABLED: ${AGENTIC_GATE_ENABLED:-true}
       AGENTIC_GATE_FAST_PATH_ENABLED: ${AGENTIC_GATE_FAST_PATH_ENABLED:-true}
       SVR_ADAPTIVE_REAUDIT_ENABLED: ${SVR_ADAPTIVE_REAUDIT_ENABLED:-true}
       SVR_MARBERT_BACKEND: ${SVR_MARBERT_BACKEND:-auto}
+      SVR_LOW_MEMORY_MODE: ${SVR_LOW_MEMORY_MODE:-1}
       SVR_ONNX_MAX_RESIDENT_HEADS: ${SVR_ONNX_MAX_RESIDENT_HEADS:-2}
       SVR_REDIS_QUEUE_KEY: ${SVR_REDIS_QUEUE_KEY:-svr:pipeline:queue}
       SVR_REDIS_INFLIGHT_KEY: ${SVR_REDIS_INFLIGHT_KEY:-svr:pipeline:inflight}
@@ -114,10 +117,10 @@ services:
         condition: service_healthy
     environment:
       SVR_ENV: ${SVR_ENV:-production}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-svr}:${POSTGRES_PASSWORD:-change_me_postgres_password}@postgres:5432/${POSTGRES_DB:-svr}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-svr}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-svr}
       REDIS_URL: redis://redis:6379/0
-      SVR_SECRET_KEY: ${SVR_SECRET_KEY:-replace-with-32-byte-random-secret}
-      SVR_ENCRYPTION_KEY: ${SVR_ENCRYPTION_KEY:-replace-with-url-safe-base64-fernet-key}
+      SVR_SECRET_KEY: ${SVR_SECRET_KEY:?Set SVR_SECRET_KEY in .env}
+      SVR_ENCRYPTION_KEY: ${SVR_ENCRYPTION_KEY:?Set SVR_ENCRYPTION_KEY in .env}
       SVR_STORAGE_DIR: /data/storage
       SVR_MODELS_DIR: /data/models/marbertv2-single-task
       SVR_STT_BACKEND: ${SVR_STT_BACKEND:-faster_whisper}
@@ -129,10 +132,13 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       SVR_ALLOW_DOCKER_OLLAMA: "1"
       QWEN_MODEL_ID: ${QWEN_MODEL_ID:-qwen2.5:3b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-bge-m3:latest}
+      SVR_TRANSCRIPT_EDIT_ENABLED: ${SVR_TRANSCRIPT_EDIT_ENABLED:-false}
       AGENTIC_GATE_ENABLED: ${AGENTIC_GATE_ENABLED:-true}
       AGENTIC_GATE_FAST_PATH_ENABLED: ${AGENTIC_GATE_FAST_PATH_ENABLED:-true}
       SVR_ADAPTIVE_REAUDIT_ENABLED: ${SVR_ADAPTIVE_REAUDIT_ENABLED:-true}
       SVR_MARBERT_BACKEND: ${SVR_MARBERT_BACKEND:-auto}
+      SVR_LOW_MEMORY_MODE: ${SVR_LOW_MEMORY_MODE:-1}
       SVR_ONNX_MAX_RESIDENT_HEADS: ${SVR_ONNX_MAX_RESIDENT_HEADS:-2}
       SVR_REDIS_QUEUE_KEY: ${SVR_REDIS_QUEUE_KEY:-svr:pipeline:queue}
       SVR_REDIS_INFLIGHT_KEY: ${SVR_REDIS_INFLIGHT_KEY:-svr:pipeline:inflight}
@@ -167,7 +173,7 @@ services:
     environment:
       VITE_API_BASE: ""
     ports:
-      - "${SVR_FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${SVR_FRONTEND_PORT:-3000}:3000"
     networks:
       - svr_internal
 
@@ -213,7 +219,7 @@ services:
       - prometheus
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_password}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"

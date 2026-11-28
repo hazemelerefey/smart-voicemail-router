@@ -191,7 +191,7 @@ Trigger: a voicemail file is uploaded or recorded. Outcome: the voicemail become
 | # | Actor | Action | System / AI response | Exception path |
 |---|---|---|---|---|
 | 1 | Supervisor or Agent | Uploads a voicemail file (WAV, MP3, M4A) or records one in the browser | File validated (format, size at most 25 MB, duration at most 60 s); ticket created in status processing | Invalid file, the system returns a clear error and creates no ticket |
-| 2 | AI pipeline | Transcribes the audio (Whisper large-v3) | Transcript, normalized text, and STT metadata stored (10-column format) | Transcription fails, the ticket goes to Human Review with the error recorded |
+| 2 | AI pipeline | Transcribes the audio (Cohere Arabic ASR INT8 / Whisper large-v3 fallback) and runs VoiceGate `analyze_only` acoustic/lexical audit | Immutable STT transcript, normalized text, STT metadata (10-column format), and VoiceGate analysis | Transcription fails, the ticket goes to Human Review with the error recorded |
 | 3 | AI pipeline | Classifies the four fields (MARBERTv2 single-task, one model per field) | Four labels with probabilities stored; each probability is a number from 0 to 1 and the four probabilities for a field sum to 1 | A label is missing or outside the taxonomy, the ticket goes to Human Review |
 | 4 | System | Computes confidence (minimum of the four fields' predicted-class probabilities) | Confidence stored on the ticket | Confidence below the threshold (0.5, PROPOSED), the ticket goes to Human Review |
 | 5 | System | Computes priority_score and queue priority by the approved formula | Priority and bucket stored, with the contributing signals and a readable reason | Any input is null, priority and queue stay null and the ticket goes to Human Review |
@@ -273,7 +273,7 @@ Trigger: a ticket is flagged for review. Outcome: a supervisor works through the
 |---|---|---|
 | Authentication and authorization | Login, sessions, RBAC (admin, supervisor, agent), single-tenant isolation | MVP |
 | Voicemail intake | Upload and browser recording, validation, processing status | MVP |
-| Transcription (STT) | Whisper large-v3, transcript, normalized text, STT metadata | MVP |
+| Transcription (STT) | Cohere Arabic ASR INT8 (Whisper large-v3 CPU fallback), transcript, normalized text, STT metadata | MVP |
 | Text classification | MARBERTv2 single-task, four fields, labels with probabilities | MVP |
 | Priority and routing | Priority formula, queue buckets, agent routing, route reason | MVP |
 | Tickets and human review | Ticket view, callback brief, corrections, Human Review Queue | MVP |
@@ -361,7 +361,8 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 |---|---|---|---|---|
 | Authentication, RBAC | Auth | Login, sessions, roles (admin, supervisor, agent), single-tenant isolation | None | FR22, FR23, FR24 |
 | Voicemail intake | Intake | Upload (WAV, MP3, M4A, at most 25 MB, at most 60 s) and browser recording, validation, processing status | None | FR1, FR2, FR3 |
-| Transcription | STT | Whisper large-v3, transcript, normalized text, STT metadata (10-column format) | Autonomous | FR4, FR5, AI1 |
+| Transcription | STT | Cohere Arabic ASR INT8 (or Whisper large-v3 fallback), immutable transcript, normalized text, STT metadata (10-column format) | Autonomous | FR4, FR5, AI1 |
+| VoiceGate Analysis & Adjudication | LangGraph + Local LLM (`qwen2.5:3b`) | Read-only acoustic/lexical verification (`analyze_only`, `SVR_TRANSCRIPT_EDIT_ENABLED=false`) + ambiguous MARBERTv2 classification adjudication | Autonomous (loopback Ollama + 4-layer memory) | AI2, AI3 |
 | Text classification | Classification | MARBERTv2 single-task, four fields, labels with probabilities | Autonomous | FR6, FR7, FR8, AI1, AI2 |
 | Priority and routing | Priority and routing | Priority formula, queue buckets, agent routing, route reason | Autonomous, by fixed rule | FR9, FR10, FR11, AI2 |
 | Tickets and human review | Tickets | Ticket view, callback brief, corrections, Human Review Queue | Autonomous, by rule and template, with human override | FR12, FR13, FR14, FR15 |
@@ -430,7 +431,7 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 **FR4 Transcribe voicemail**
 
 - Priority: Must. Release: MVP. AI involvement: Autonomous.
-- SVR shall transcribe each voicemail with Whisper large-v3, for Egyptian Arabic with English telecom terms.
+- SVR shall transcribe each voicemail with Cohere Arabic ASR (`cohere_gpu_int8`) or `Whisper large-v3` CPU fallback, for Egyptian Arabic with English telecom terms, keeping the STT transcript immutable (`SVR_TRANSCRIPT_EDIT_ENABLED=false`).
 - The system shall store the transcript, the normalized text (text_norm), and the STT metadata in the 10-column format (file, model, text, text_norm, min_avg_logprob, max_no_speech_prob, needs_review, review_reasons, dup_text_size, error).
 - Acceptance criteria: Given a valid voicemail, when transcription completes, then the ticket shows a transcript and the 10 STT fields are stored.
 
@@ -617,7 +618,8 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 
 | Task | Model / provider | Fallback model | Why this model | Max cost per call |
 |---|---|---|---|---|
-| Speech-to-text | Whisper large-v3, self-hosted | None; on failure the ticket goes to Human Review | Validated on the corpus; Egyptian Arabic with English telecom terms | Compute only, no per-call provider fee |
+| Speech-to-text | Cohere Arabic ASR INT8 (`cohere_gpu_int8`) / Whisper large-v3 fallback, self-hosted | None; on failure the ticket goes to Human Review | Validated on the corpus; Egyptian Arabic with English telecom terms | Compute only, no per-call provider fee |
+| Local Agent & Adjudication | Ollama `qwen2.5:3b` (loopback-only) + 4-layer cognitive memory | Read-only audit + adjudicator only (zero transcript edits, zero summary/brief generation) | Bounded context (`num_ctx=1536`), anti-hallucination & telemetry guardrails | Compute only, zero external LLM API calls |
 | Complaint category | MARBERTv2 (UBC-NLP/MARBERTv2), single-task, self-hosted | None; on failure the ticket goes to Human Review | Winner of the fair comparison; combined validation macro-F1 0.7708 (winner run) and 0.7907 (independent fair re-run) | Compute only |
 | Complaint urgency | MARBERTv2, single-task, self-hosted | None; on failure the ticket goes to Human Review | Same as above; urgency macro-F1 0.7211 (winner run) | Compute only |
 | Customer state | MARBERTv2, single-task, self-hosted | None; on failure the ticket goes to Human Review | Same as above; state macro-F1 0.7471 (winner run) | Compute only |
@@ -646,7 +648,7 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 
 | Tool / action | What it does | Risk | Needs approval | Limits |
 |---|---|---|---|---|
-| transcribe_audio | Transcribes a voicemail with Whisper large-v3 | Low | No | One voicemail per call |
+| transcribe_audio | Transcribes a voicemail with Cohere Arabic ASR INT8 / Whisper large-v3 | Low | No | One voicemail per call |
 | classify_fields | Classifies the four fields with MARBERTv2 | Low | No | One ticket per call |
 | compute_priority | Computes priority_score and bucket by the fixed formula | Low | No | Fixed formula, no model output |
 | route_ticket | Assigns an agent by skill, availability, and capacity | Medium | No, but a supervisor can reassign it | One agent per ticket; capacity enforced |
@@ -673,7 +675,7 @@ The MVP shall let a supervisor upload a voicemail and get a structured ticket wi
 
 **AI7 Prompt and context management**
 
-- Not applicable for LLM prompts: SVR uses no large language model for classification, summary, or routing. Classification is a fine-tuned MARBERTv2 model, not a prompted LLM. The summary and the customer request are built by fixed rules (FR15). The suggested script is a template per category (FR14).
+- Local LLM orchestration & classification adjudication guardrail: SVR never sends audio or transcripts to third-party cloud LLMs. Base classification uses four fine-tuned `MARBERTv2` models, `summary` and `customer_request` are built by fixed rules (FR15), and `suggested_script` uses category templates (FR14). Local loopback Ollama (`qwen2.5:3b`, `SVR_TRANSCRIPT_EDIT_ENABLED=false`) acts strictly in `analyze_only` transcript-gate mode plus confidence-gated MARBERTv2 classification adjudication with explicit label-source provenance (`model` vs `adjudicator` vs `human`).
 - The rule-based text outputs and the script templates shall be versioned like code, reviewed before release, and tested against the eval set before release.
 - The system shall never send a transcript, a ticket, or a recording to an external language model.
 
@@ -726,7 +728,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 | Cost per AI ticket | Compute only; no per-call provider fee (models are self-hosted) |
 | Monthly AI spend at target volume | Compute cost of the production server only; no third-party AI spend |
 | Time to first AI response | Not applicable (the pipeline is asynchronous; the ticket appears in processing within 2 s, FR1) |
-| Max tokens per request | Not applicable (no LLM is used) |
+| Max tokens per request | `num_ctx=1536` local loopback Ollama `qwen2.5:3b` (VoiceGate `analyze_only` + adjudicator; zero external LLM calls) |
 | p95 end-to-end latency | At most 30 s (30,000 ms) for a clip up to 60 s, on the production server |
 
 ---
@@ -830,7 +832,7 @@ A capability does not ship until it meets its threshold on the eval set. The pro
 |---|---|---|
 | Web app | React 19, Vite, TypeScript | Responsive, RTL support for Arabic |
 | Backend API | Python, FastAPI | Same language as the ML services; the prototype already used FastAPI |
-| AI services | Python, PyTorch, transformers (MARBERTv2, Whisper large-v3), self-hosted | The validated models; no third-party LLM provider |
+| AI services | Python, PyTorch, ONNX Runtime, transformers (Cohere Arabic ASR, Whisper large-v3 fallback, 4x MARBERTv2), local Ollama `qwen2.5:3b` | Self-hosted models + VoiceGate (`analyze_only` + adjudicator); zero third-party LLM provider |
 | Database | PostgreSQL | Tickets, agents, assignments, audit log |
 | File storage | Local disk or S3-compatible object storage | Audio files and model artifacts |
 | Cache / queue | Redis (queue and cache) | Async pipeline jobs; idempotency keys |
@@ -844,8 +846,9 @@ The system has four parts: a web app (React 19 + Vite), a backend API (FastAPI),
 ```
 [Browser / Upload] -> [API: validate, create ticket, enqueue job]
    -> [Queue: Redis]
-   -> [STT worker: Whisper large-v3 -> transcript, text_norm, STT metadata]
-   -> [Classification worker: MARBERTv2 x4 -> four labels + probabilities]
+   -> [STT worker: Cohere Arabic ASR INT8 / Whisper large-v3 -> immutable transcript, text_norm, STT metadata]
+   -> [VoiceGate Orchestrator: qwen2.5:3b analyze_only verification + 4-layer memory]
+   -> [Classification + Adjudicator: 4x MARBERTv2 + confidence-gated VoiceGate adjudication -> 4 labels + probs]
    -> [Rules engine: confidence, priority_score, bucket, routing]
    -> [Ticket service: callback brief, store ticket, audit log]
    -> [API: WebSocket push -> Dashboard shows the ticket]
@@ -1078,7 +1081,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 | Skill area | Needed for | Team has it? | Plan to close gap |
 |---|---|---|---|
 | Python, FastAPI, PyTorch, transformers | AI1, AI2, section 11.1 | Yes | None |
-| MARBERTv2 and Whisper integration | AI1, AI2 | Yes, with this PRD as the spec | None |
+| MARBERTv2, Cohere Arabic ASR / Whisper & VoiceGate integration | AI1, AI2 | Yes, with this PRD as the spec | None |
 | Arabic NLP (Egyptian dialect, text normalization) | AI1, AI2, AI8 | Yes (validated in the prototype; the corpus and the config are provided) | None |
 | React 19, Vite, TypeScript, RTL layouts | Section 11.1, NFR11 | Yes | None |
 | PostgreSQL, Redis, Docker, CI/CD | Section 11.1 | Yes | None |
@@ -1107,7 +1110,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 | Development / test | Integration and QA | App server, database, object storage, queue | To be decided (Q2) |
 | Staging | Pre-release, demos, UAT, load tests | Production-like setup at smaller scale | To be decided (Q2) |
 | Production | Live operation | Scaled app and AI services, managed database, backups | To be decided (Q2) |
-| GPU / model hosting | Inference (Whisper large-v3, MARBERTv2) | GPU server (see A2) | To be decided (Q2) |
+| GPU / model hosting | Inference (Cohere Arabic ASR, Whisper large-v3, Ollama `qwen2.5:3b`, MARBERTv2) | GPU server (see A2) | To be decided (Q2) |
 
 - Cloud provider and region: to be decided (Q2). The data shall stay on a server the operator controls.
 - Domains and certificates: to be decided (Q2). TLS is required (NFR2).
@@ -1124,7 +1127,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 |---|---|---|---|---|
 | SVR Voicemail Corpus (clean) | Training data reference and eval sets | Repo, final/clean_training_train.csv, _val.csv, _test.csv | 5,096 rows | Available now |
 | MARBERTv2 checkpoints (Sira's 2e-5 run, 5 seeds) | Production model artifacts | Drive handoff (verified, 20 of 20 checkpoints, SHA-256 checked, 36.48 GiB) | 20 checkpoints | Available now |
-| Whisper large-v3 model | Transcription | Hugging Face (downloaded at build time) | 1 model | Available now |
+| Cohere Arabic ASR / Whisper large-v3 & Ollama `qwen2.5:3b` | Self-hosted STT & loopback VoiceGate | Hugging Face / Ollama (local cache) | 1 STT + 1 local LLM | Available now |
 | Taxonomy, priority formula, routing rules, skill mapping | Product configuration | This PRD (sections 7, 8, Appendix) | 11 categories, 4 fields, 1 formula | In this PRD |
 | Class weights | Training reference (train-only) | final/class_weights.json | 4 fields | Available now |
 | Synthetic demo data | Development, demos, load testing | Generated from the corpus (a subset, clearly marked as demo) | 100 tickets | Month 1 |
@@ -1154,7 +1157,7 @@ The API never blocks on model inference. Upload returns within 2 s (FR1). The pi
 | D1 | Web application | React 19, Vite, TypeScript; dashboard (`Overview` & `Analytics`), ticket detail, agent view, Human Review Queue, admin pages, Model Evaluation page (`AI Models Live` telemetry, Macro-F1, Release Quality Gates) |
 | D2 | Mobile application | Not applicable in the MVP (responsive web only, section 12.2) |
 | D3 | Backend API | FastAPI; auth, RBAC, intake, tickets, agents, settings, audit log; OpenAPI docs |
-| D4 | AI services | STT worker (Whisper large-v3), classification workers (MARBERTv2 single-task, four fields), rules engine (confidence, priority, routing), guardrails |
+| D4 | AI services | STT worker (Cohere Arabic ASR INT8 / Whisper large-v3 fallback), VoiceGate orchestrator (`qwen2.5:3b`, `analyze_only` + adjudicator), classification workers (4x MARBERTv2 ONNX/PyTorch), rules engine (confidence, priority, routing), guardrails |
 | D5 | Eval suite and results | Eval suite on validation, guarded final test evaluation, release gates (AI9), latest scores |
 | D6 | Integrations and API layer | REST APIs, WebSockets for real-time updates, OpenAPI docs; no external integrations in the MVP |
 | D7 | Database and data layer | PostgreSQL schema, indexing, migrations, backups, object storage for audio |

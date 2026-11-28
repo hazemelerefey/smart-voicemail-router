@@ -68,7 +68,7 @@ Executed live against FastAPI (`uvicorn svr_platform.api.main:app --host 127.0.0
 
 ## 4. Validation Evaluation Metrics, Churn Fragility, and Hardware Latency
 
-Source artifacts (local gitignored `runs/` outputs): `runs/eval_validation_production/eval_report.json`, `runs/eval_validation_production/eval_summary.md`, and `runs/exp_fair-marbertv2-lr2e5/run_record.json`.
+Source artifacts: [runs/eval_validation_production/eval_report.json](../runs/eval_validation_production/eval_report.json), [runs/eval_validation_production/eval_summary.md](../runs/eval_validation_production/eval_summary.md), [runs/exp_fair-marbertv2-lr2e5/run_record.json](../runs/exp_fair-marbertv2-lr2e5/run_record.json), [runs/test-evaluation-report-2026-11-24.md](../runs/test-evaluation-report-2026-11-24.md), [runs/test_evaluations.json](../runs/test_evaluations.json), and [models/CHECKPOINT_MANIFEST.json](../models/CHECKPOINT_MANIFEST.json).
 
 ### 4.1 Checkpoint Provenance (4/4 SHA-256 Verified Against `CHECKPOINT_INVENTORY.csv`)
 

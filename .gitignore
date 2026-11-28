@@ -2,8 +2,24 @@
 data/
 dataset/
 datasets/
-final/
-runs/
+final/*
+!final/class_weights.json
+runs/*
+!runs/test_evaluations.json
+!runs/test-evaluation-report-2026-11-24.md
+!runs/eval_validation_production/
+runs/eval_validation_production/*
+!runs/eval_validation_production/eval_report.json
+!runs/eval_validation_production/eval_summary.md
+!runs/exp_fair-marbertv2-lr2e5/
+runs/exp_fair-marbertv2-lr2e5/*
+!runs/exp_fair-marbertv2-lr2e5/run_record.json
+!runs/exp_fair-egybert-lr2e5/
+runs/exp_fair-egybert-lr2e5/*
+!runs/exp_fair-egybert-lr2e5/run_record.json
+!runs/exp_marbertv2-lr2e5-clean-20261119-test/
+runs/exp_marbertv2-lr2e5-clean-20261119-test/*
+!runs/exp_marbertv2-lr2e5-clean-20261119-test/run_record.json
 *.csv
 *.tsv
 *.jsonl
@@ -68,7 +84,8 @@ id_rsa*
 id_ed25519*
 
 # Model weights and artifacts
-models/
+models/*
+!models/CHECKPOINT_MANIFEST.json
 model_artifacts/
 checkpoints/
 weights/

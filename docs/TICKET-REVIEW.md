@@ -1,8 +1,8 @@
 # Ticket Review & Permanent Fix Report (Phases 1-4)
 
-**Branch:** `antigravity/ticket-review-fix` (branched from `origin/master` at `a6e11cca4893e6ed8b4d9c1bfac23c3c95b3bb27`; runtime code identical to `9677e189ef5c4ccf1500786d228a91e2b7d1288b`)
+**Branch:** `master` (originally fixed on `antigravity/ticket-review-fix` off `origin/master` `a6e11cc`; re-verified on `master` at `2026-11-28T20:24:05Z`)
 **Forensic Pre-Fix Doc:** [docs/TICKET-INVESTIGATION.md](TICKET-INVESTIGATION.md) (committed prior to any code changes at `68920b9`)
-**Rollback Snapshot:** `C:\Users\PC\.gemini\antigravity\brain\a42fa106-35c1-4452-9024-389af09d3ff7\scratch\ticket_3_snapshot.json`
+**In-Repo Verification Evidence:** [docs/evidence/ticket_review_verification.json](evidence/ticket_review_verification.json)
 
 ---
 
@@ -71,17 +71,26 @@ Live backend (`127.0.0.1:8085`) and frontend (`127.0.0.1:4175`) run exact `origi
 | | `verify_status` / `adjudicator_mode` | `verified` / `fast_verified` | `verified` / `fast_verified` |
 | | `needs_human_review` / `review_reason` | `True` / `weekly_quality_sample` | `True` / `weekly_quality_sample` |
 
+### 4.1 Fresh 3-Ticket Re-Run Verification on Latest `master` (`2026-11-28`)
+
+Following the architectural updates on `master` (separated QA sampling flag `qa_sampled` distinct from `needs_human_review`, and `SVR_TRANSCRIPT_EDIT_ENABLED=false` so Cohere Arabic ASR remains immutable while VoiceGate operates in `analyze_only` + adjudicator mode), all three review tickets were reprocessed cleanly in one targeted batch (`ops/reprocess_tickets.py --ticket-ids d18eb2ea-... 249ab615-... d7830282-...`):
+
+| Ticket | Status | Assigned Agent | Category | Confidence | VoiceGate (`backend` / `status` / `edit`) | Adjudicator Mode (`changed_fields`) | `needs_human_review` / `qa_sampled` |
+| :--- | :--- | :--- | :--- | ---: | :--- | :--- | :--- |
+| `#d18eb2ea` (`frustrated_0324.wav`) | `ready` | `Network Care Specialist` (`13/25`) | `sim_services` | `0.647029` | `analyze_only` / `verified` / `false` | `adjudicated` (`complaint_category`) | `false` / `false` |
+| `#249ab615` (`frustrated_0014.wav`) | `ready` | `Billing & Bundles Specialist` (`11/25`) | `balance_and_data` | `0.600000` | `analyze_only` / `verified` / `false` | `adjudicated` (`complaint_urgency`) | `false` / `true` |
+| `#d7830282` (`calm_0059.wav`) | `ready` | `Billing & Bundles Specialist` (`11/25`) | `offers_and_packages` | `0.724831` | `analyze_only` / `verified` / `false` | `fast_verified` (`[]`) | `false` / `true` |
+
 ---
 
 ## 5. Effective Weekly Sample Rate & Untouched Ticket Proof
 
-- **Effective Quality Sample Rate (`storage/svr.db`):** Out of `35` tickets total, exactly `2` have `SHA256(id)[:8] % 1000 < 50` (`#249ab615` bucket `7`, `#d7830282` bucket `10`), and exactly those `2` are flagged `weekly_quality_sample` (`2 / 35 = 5.71%`, vs `5.0%` configured rate). Database totals after re-run: `35` tickets, `35 ready`, `0 unassigned`, `2 weekly_quality_sample`.
-- **Non-Target Isolation Proof:** Before resetting the `3` target IDs, `ops/reprocess_tickets.py` captured `(id, status, assigned_agent_id, updated_at, needs_human_review, review_reason)` for all `32` other tickets into `ticket_3_snapshot.json`. Post-run verification reported `untouched_tickets_verified: 32` and `untouched_diffs: 0`.
+- **Effective Quality Sample Rate (`storage/svr.db`):** Out of `37` total tickets in `storage/svr.db` after the `2026-11-28` re-run, `2` have `SHA256(id)[:8] % 1000 < 50` (`#249ab615` bucket `7`, `#d7830282` bucket `10`) and carry `qa_sampled = true` (`2 / 37 = 5.41%`, vs `5.0%` configured rate), tracked separately without inflating `needs_human_review` (`1` unrelated escalated ticket out of `37`).
+- **Non-Target Isolation Proof (`docs/evidence/ticket_review_verification.json`):** `ops/reprocess_tickets.py` snapshotted and verified all `34` non-target tickets (`untouched_tickets_verified: 34`, `untouched_diffs: 0`).
 - **Verification Executed:**
-  - Full test suite (`pytest backend/tests infra/tests -q`): `268 passed, 1 warning in 26.97s` (`0` failures).
-  - Live services restarted on `127.0.0.1:8085` (backend) and `127.0.0.1:4175` (Vite preview); both `/api/health` endpoints returned `200 OK` (`status="ok"`, `marbert_checkpoints_ready=true`).
-  - CI static guards: `0` em dashes (`\u2014`), `0` en dashes (`\u2013`), and `0` empty `except: pass` blocks in all modified/added files.
+  - Full test suite (`pytest backend/tests infra/tests -q`): `272 passed, 1 warning in 41.56s` (`0` failures; re-verified after all doc/compose/evidence edits).
+  - Live services on `127.0.0.1:8085` (backend) and `127.0.0.1:4175` (Vite preview): both `/api/health` endpoints returned `200 OK`.
+  - CI static guards: `0` em dashes (`\u2014`), `0` en dashes (`\u2013`), and `0` empty `except: pass` blocks in all checked files.
 
 ## 6. Out of Scope / Not Modified
-- `origin/hazem/svr-production-build` (`446595a`) and `origin/master` (`a6e11cc`) were left untouched; all commits live on `origin/antigravity/ticket-review-fix`.
-- Frozen evaluation splits (`final/clean_training_test.csv`, `dataset/test/`) and pre-existing untracked local workspace directories (`MARBERTv2_LR2e5_COMPLETE/`, `MARBERTv2_LR2e5_METADATA/`, `MEMBER.md`, `docs/project/`, `notebooks/`, `requirements/`) were left untouched.
+- Raw audio WAVs and subscriber CSV datasets (`dataset/`, `final/*.csv`) remain outside Git per repository policy; evaluation JSON/MD artifacts (`final/class_weights.json`, `runs/eval_validation_production/*`, `runs/test_evaluations.json`, `runs/test-evaluation-report-2026-11-24.md`, and `models/CHECKPOINT_MANIFEST.json`) are tracked for auditability.

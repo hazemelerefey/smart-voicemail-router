@@ -1,0 +1,965 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-11-24T23:16:29+00:00",
+  "eval_run_id": "d17c758b-619e-4b14-884e-5be3ba9f35f8",
+  "guard_claim_id": null,
+  "split": "validation",
+  "infra_split": "val",
+  "dataset_version": "v2",
+  "dataset_sha256": "50df253ad6506b70a262b512eff1f79562f2cd65d58143127899025ad707cb18",
+  "n_rows": 1003,
+  "model_version": "UBC-NLP/MARBERTv2:single-task-lr2e5-sha3ec4889bda76",
+  "confidence_threshold": 0.5,
+  "checkpoint_provenance": {
+    "models_dir": "E:\\migration\\Projects\\SVR\\models\\marbertv2-single-task",
+    "seed": 99,
+    "has_local_checkpoints": true,
+    "combined_sha256": "7093cbf8d34043878c25f4ed5638969fdd9133e692c5de8cbeada18576fdd002",
+    "files": {
+      "complaint_category": {
+        "path": "E:\\migration\\Projects\\SVR\\models\\marbertv2-single-task\\seed_99\\complaint_category\\epoch_03\\model.safetensors",
+        "sha256": "8b4343c6cbc0adba6577a51abf2fdfbd4cb1240ccae837fbf666762d480246bd"
+      },
+      "complaint_urgency": {
+        "path": "E:\\migration\\Projects\\SVR\\models\\marbertv2-single-task\\seed_99\\complaint_urgency\\epoch_03\\model.safetensors",
+        "sha256": "193320afd041374730a7b127f30d12012bd97244dcf46c9b5974d983080a3a7e"
+      },
+      "customer_state": {
+        "path": "E:\\migration\\Projects\\SVR\\models\\marbertv2-single-task\\seed_99\\customer_state\\epoch_03\\model.safetensors",
+        "sha256": "0717d740041dc4b7b42ef96fe27b8a8fbd6a857d6d5e823bc6d62f458cb3898c"
+      },
+      "churn_risk": {
+        "path": "E:\\migration\\Projects\\SVR\\models\\marbertv2-single-task\\seed_99\\churn_risk\\epoch_02\\model.safetensors",
+        "sha256": "468617a076fbd0dc06a1e6daf14560cc2a7b504d9fdd6831aac5c0ed68db33b3"
+      }
+    }
+  },
+  "ai9_gates": {
+    "all_passed": true,
+    "checks": {
+      "complaint_category": {
+        "actual": 0.790274,
+        "threshold": 0.75,
+        "passed": true
+      },
+      "complaint_urgency": {
+        "actual": 0.719621,
+        "threshold": 0.7,
+        "passed": true
+      },
+      "customer_state": {
+        "actual": 0.75053,
+        "threshold": 0.7,
+        "passed": true
+      },
+      "churn_risk": {
+        "actual": 0.916165,
+        "threshold": 0.8,
+        "passed": true
+      },
+      "combined": {
+        "actual": 0.794148,
+        "threshold": 0.75,
+        "passed": true
+      },
+      "routing_agreement": {
+        "actual": 0.89332,
+        "threshold": 0.8,
+        "passed": true
+      }
+    }
+  },
+  "classification": {
+    "schema_version": 2,
+    "split": "val",
+    "n": 1003,
+    "label_status": "The labels come from a model and are still being audited by the team. They are not human-verified until the audit approves them.",
+    "fields": {
+      "complaint_category": {
+        "n": 1003,
+        "classes": [
+          "network_and_connectivity",
+          "billing_and_charges",
+          "balance_and_data",
+          "app_and_account",
+          "branch_and_staff",
+          "no_reply_or_long_wait",
+          "cancellation_request",
+          "thanks_or_praise",
+          "other",
+          "offers_and_packages",
+          "sim_services"
+        ],
+        "classes_without_support": [],
+        "accuracy": 0.8115653040877367,
+        "macro": {
+          "precision": 0.788184645219065,
+          "recall": 0.7980835443869968,
+          "f1": 0.79027409646385
+        },
+        "per_class": {
+          "network_and_connectivity": {
+            "precision": 0.9324324324324325,
+            "recall": 0.7976878612716763,
+            "f1": 0.8598130841121495,
+            "support": 173
+          },
+          "billing_and_charges": {
+            "precision": 0.7551020408163265,
+            "recall": 0.7985611510791367,
+            "f1": 0.7762237762237761,
+            "support": 139
+          },
+          "balance_and_data": {
+            "precision": 0.7401574803149606,
+            "recall": 0.7286821705426356,
+            "f1": 0.7343749999999999,
+            "support": 129
+          },
+          "app_and_account": {
+            "precision": 0.8333333333333334,
+            "recall": 0.9166666666666666,
+            "f1": 0.8730158730158729,
+            "support": 120
+          },
+          "branch_and_staff": {
+            "precision": 0.8181818181818182,
+            "recall": 0.8076923076923077,
+            "f1": 0.8129032258064518,
+            "support": 78
+          },
+          "no_reply_or_long_wait": {
+            "precision": 0.7931034482758621,
+            "recall": 0.8117647058823529,
+            "f1": 0.8023255813953488,
+            "support": 85
+          },
+          "cancellation_request": {
+            "precision": 0.7333333333333333,
+            "recall": 0.825,
+            "f1": 0.776470588235294,
+            "support": 40
+          },
+          "thanks_or_praise": {
+            "precision": 0.9770992366412213,
+            "recall": 0.9696969696969697,
+            "f1": 0.9733840304182511,
+            "support": 132
+          },
+          "other": {
+            "precision": 0.6226415094339622,
+            "recall": 0.532258064516129,
+            "f1": 0.5739130434782608,
+            "support": 62
+          },
+          "offers_and_packages": {
+            "precision": 0.5555555555555556,
+            "recall": 0.7575757575757576,
+            "f1": 0.6410256410256411,
+            "support": 33
+          },
+          "sim_services": {
+            "precision": 0.9090909090909091,
+            "recall": 0.8333333333333334,
+            "f1": 0.8695652173913043,
+            "support": 12
+          }
+        },
+        "confusion_matrix": {
+          "rows_are": "true",
+          "columns_are": "predicted",
+          "labels": [
+            "network_and_connectivity",
+            "billing_and_charges",
+            "balance_and_data",
+            "app_and_account",
+            "branch_and_staff",
+            "no_reply_or_long_wait",
+            "cancellation_request",
+            "thanks_or_praise",
+            "other",
+            "offers_and_packages",
+            "sim_services"
+          ],
+          "counts": [
+            [
+              138,
+              4,
+              8,
+              5,
+              2,
+              10,
+              0,
+              0,
+              3,
+              2,
+              1
+            ],
+            [
+              2,
+              111,
+              15,
+              0,
+              1,
+              0,
+              5,
+              0,
+              3,
+              2,
+              0
+            ],
+            [
+              1,
+              17,
+              94,
+              5,
+              0,
+              0,
+              1,
+              1,
+              1,
+              9,
+              0
+            ],
+            [
+              0,
+              3,
+              1,
+              110,
+              2,
+              0,
+              1,
+              1,
+              1,
+              1,
+              0
+            ],
+            [
+              1,
+              7,
+              0,
+              0,
+              63,
+              5,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              4,
+              2,
+              3,
+              69,
+              1,
+              0,
+              5,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              2,
+              0,
+              0,
+              1,
+              33,
+              0,
+              3,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              3,
+              0,
+              0,
+              0,
+              128,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              4,
+              3,
+              5,
+              5,
+              2,
+              2,
+              0,
+              33,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2,
+              1,
+              0,
+              2,
+              1,
+              2,
+              25,
+              0
+            ],
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              10
+            ]
+          ]
+        },
+        "n_excluded": 0
+      },
+      "complaint_urgency": {
+        "n": 1003,
+        "classes": [
+          "high",
+          "medium",
+          "low"
+        ],
+        "classes_without_support": [],
+        "accuracy": 0.7776669990029911,
+        "macro": {
+          "precision": 0.714527993450547,
+          "recall": 0.7465920685098767,
+          "f1": 0.7196213089487159
+        },
+        "per_class": {
+          "high": {
+            "precision": 0.4268292682926829,
+            "recall": 0.6730769230769231,
+            "f1": 0.5223880597014926,
+            "support": 104
+          },
+          "medium": {
+            "precision": 0.8245614035087719,
+            "recall": 0.8047945205479452,
+            "f1": 0.8145580589254766,
+            "support": 584
+          },
+          "low": {
+            "precision": 0.8921933085501859,
+            "recall": 0.7619047619047619,
+            "f1": 0.821917808219178,
+            "support": 315
+          }
+        },
+        "confusion_matrix": {
+          "rows_are": "true",
+          "columns_are": "predicted",
+          "labels": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "counts": [
+            [
+              70,
+              33,
+              1
+            ],
+            [
+              86,
+              470,
+              28
+            ],
+            [
+              8,
+              67,
+              240
+            ]
+          ]
+        },
+        "n_excluded": 0
+      },
+      "customer_state": {
+        "n": 1002,
+        "classes": [
+          "calm",
+          "frustrated",
+          "mad",
+          "satisfied"
+        ],
+        "classes_without_support": [],
+        "accuracy": 0.7225548902195609,
+        "macro": {
+          "precision": 0.7251915316028401,
+          "recall": 0.7912557501189086,
+          "f1": 0.7505303418505833
+        },
+        "per_class": {
+          "calm": {
+            "precision": 0.6721698113207547,
+            "recall": 0.707196029776675,
+            "f1": 0.6892382103990327,
+            "support": 403
+          },
+          "frustrated": {
+            "precision": 0.713216957605985,
+            "recall": 0.6529680365296804,
+            "f1": 0.6817640047675805,
+            "support": 438
+          },
+          "mad": {
+            "precision": 0.5454545454545454,
+            "recall": 0.8275862068965517,
+            "f1": 0.6575342465753425,
+            "support": 29
+          },
+          "satisfied": {
+            "precision": 0.9699248120300752,
+            "recall": 0.9772727272727273,
+            "f1": 0.9735849056603774,
+            "support": 132
+          }
+        },
+        "confusion_matrix": {
+          "rows_are": "true",
+          "columns_are": "predicted",
+          "labels": [
+            "calm",
+            "frustrated",
+            "mad",
+            "satisfied"
+          ],
+          "counts": [
+            [
+              285,
+              110,
+              5,
+              3
+            ],
+            [
+              136,
+              286,
+              15,
+              1
+            ],
+            [
+              0,
+              5,
+              24,
+              0
+            ],
+            [
+              3,
+              0,
+              0,
+              129
+            ]
+          ]
+        },
+        "n_excluded": 1
+      },
+      "churn_risk": {
+        "n": 1003,
+        "classes": [
+          "at_risk",
+          "not_at_risk"
+        ],
+        "classes_without_support": [],
+        "accuracy": 0.9980059820538385,
+        "macro": {
+          "precision": 0.9989979959919839,
+          "recall": 0.8571428571428572,
+          "f1": 0.916165162153126
+        },
+        "per_class": {
+          "at_risk": {
+            "precision": 1.0,
+            "recall": 0.7142857142857143,
+            "f1": 0.8333333333333333,
+            "support": 7
+          },
+          "not_at_risk": {
+            "precision": 0.9979959919839679,
+            "recall": 1.0,
+            "f1": 0.9989969909729188,
+            "support": 996
+          }
+        },
+        "confusion_matrix": {
+          "rows_are": "true",
+          "columns_are": "predicted",
+          "labels": [
+            "at_risk",
+            "not_at_risk"
+          ],
+          "counts": [
+            [
+              5,
+              2
+            ],
+            [
+              0,
+              996
+            ]
+          ]
+        },
+        "n_excluded": 0
+      }
+    },
+    "exceptions": [
+      {
+        "field": "customer_state",
+        "excluded_labels": [
+          "unclear"
+        ],
+        "rows_excluded": 1,
+        "n_scored": 1002,
+        "n_total_rows": 1003,
+        "reason": "unclear has 0 rows in train (1 in val, 0 in test), so the model never trains on it; excluded from customer_state macro-F1 only (Hazem's decision)."
+      }
+    ],
+    "combined_macro_f1": {
+      "label": "unweighted mean of the per-field macro-F1 values",
+      "mean": 0.7941477273540688,
+      "values": {
+        "complaint_category": 0.79027409646385,
+        "complaint_urgency": 0.7196213089487159,
+        "customer_state": 0.7505303418505833,
+        "churn_risk": 0.916165162153126
+      }
+    }
+  },
+  "per_field_macro_f1": {
+    "complaint_category": 0.790274,
+    "complaint_urgency": 0.719621,
+    "customer_state": 0.75053,
+    "churn_risk": 0.916165
+  },
+  "combined_macro_f1": 0.794148,
+  "churn_at_risk_analysis": {
+    "true_at_risk_count": 7,
+    "predicted_at_risk_count": 5,
+    "true_positives": 5,
+    "false_positives": 0,
+    "false_negatives": 2,
+    "at_risk_precision": 1.0,
+    "at_risk_recall": 0.714286,
+    "at_risk_f1": 0.833333,
+    "fragility_warning": "Churn macro-F1 depends on only 7 at_risk rows in validation; one row shifts the score materially. Inspect per-seed churn values alongside the mean."
+  },
+  "sira_reference_val_f1": {
+    "complaint_category": 0.7872,
+    "complaint_urgency": 0.7211,
+    "customer_state": 0.7471,
+    "churn_risk": 0.8277,
+    "combined": 0.7708
+  },
+  "fair_rerun_5seed": {
+    "source_path": "runs/exp_fair-marbertv2-lr2e5/run_record.json",
+    "run_id": "fair-marbertv2-lr2e5",
+    "evaluated_split": "val",
+    "per_seed": [
+      {
+        "seed": 42,
+        "complaint_category_macro_f1": 0.783485,
+        "complaint_urgency_macro_f1": 0.730488,
+        "customer_state_macro_f1": 0.741516,
+        "churn_risk_macro_f1": 0.798998,
+        "combined_macro_f1": 0.763622
+      },
+      {
+        "seed": 1337,
+        "complaint_category_macro_f1": 0.798704,
+        "complaint_urgency_macro_f1": 0.721192,
+        "customer_state_macro_f1": 0.742766,
+        "churn_risk_macro_f1": 0.961288,
+        "combined_macro_f1": 0.805988
+      },
+      {
+        "seed": 2023,
+        "complaint_category_macro_f1": 0.781531,
+        "complaint_urgency_macro_f1": 0.713282,
+        "customer_state_macro_f1": 0.746627,
+        "churn_risk_macro_f1": 0.928069,
+        "combined_macro_f1": 0.792377
+      },
+      {
+        "seed": 7,
+        "complaint_category_macro_f1": 0.792275,
+        "complaint_urgency_macro_f1": 0.729398,
+        "customer_state_macro_f1": 0.74433,
+        "churn_risk_macro_f1": 0.916165,
+        "combined_macro_f1": 0.795542
+      },
+      {
+        "seed": 99,
+        "complaint_category_macro_f1": 0.79141,
+        "complaint_urgency_macro_f1": 0.730697,
+        "customer_state_macro_f1": 0.745869,
+        "churn_risk_macro_f1": 0.916165,
+        "combined_macro_f1": 0.796035
+      }
+    ],
+    "aggregate": {
+      "churn_risk_macro_f1": {
+        "mean": 0.9041370648605482,
+        "std": 0.0616086712172557,
+        "ddof": 1,
+        "n": 5
+      },
+      "complaint_category_macro_f1": {
+        "mean": 0.7894809237965456,
+        "std": 0.006995627770531321,
+        "ddof": 1,
+        "n": 5
+      },
+      "complaint_urgency_macro_f1": {
+        "mean": 0.7250112709367609,
+        "std": 0.007644240693490645,
+        "ddof": 1,
+        "n": 5
+      },
+      "customer_state_macro_f1": {
+        "mean": 0.7442215645306297,
+        "std": 0.0021182332793042895,
+        "ddof": 1,
+        "n": 5
+      }
+    },
+    "combined_mean": 0.790713,
+    "combined_std": 0.015982
+  },
+  "routing_agreement": {
+    "total_rows": 1003,
+    "agreed_rows": 896,
+    "disagreed_rows": 107,
+    "unmapped_predictions": 0,
+    "routing_agreement": 0.89332,
+    "routing_agreement_pct": 89.33,
+    "exact_category_match_rate": 0.811565,
+    "exact_category_match_pct": 81.16,
+    "threshold": 0.8,
+    "meets_ai9_threshold": true,
+    "skill_mapping": {
+      "network_and_connectivity": "Network",
+      "no_reply_or_long_wait": "Network",
+      "sim_services": "Network",
+      "billing_and_charges": "Billing",
+      "balance_and_data": "Billing",
+      "offers_and_packages": "Billing",
+      "app_and_account": "General",
+      "branch_and_staff": "General",
+      "cancellation_request": "General",
+      "thanks_or_praise": "General",
+      "other": "General"
+    },
+    "per_skill": {
+      "Network": {
+        "ideal_agent": "Network Care Specialist",
+        "support": 270,
+        "predicted": 246,
+        "agreed": 231,
+        "precision": 0.939024,
+        "recall": 0.855556,
+        "f1": 0.895349
+      },
+      "Billing": {
+        "ideal_agent": "Billing & Bundles Specialist",
+        "support": 301,
+        "predicted": 319,
+        "agreed": 273,
+        "precision": 0.855799,
+        "recall": 0.906977,
+        "f1": 0.880645
+      },
+      "General": {
+        "ideal_agent": "Subscriber Care Specialist",
+        "support": 432,
+        "predicted": 438,
+        "agreed": 392,
+        "precision": 0.894977,
+        "recall": 0.907407,
+        "f1": 0.901149
+      }
+    },
+    "confusion_matrix": {
+      "rows_are": "true_skill",
+      "columns_are": "predicted_skill",
+      "labels": [
+        "Network",
+        "Billing",
+        "General"
+      ],
+      "counts": [
+        [
+          231,
+          18,
+          21
+        ],
+        [
+          3,
+          273,
+          25
+        ],
+        [
+          12,
+          28,
+          392
+        ]
+      ]
+    }
+  },
+  "priority_agreement": {
+    "scored_rows": 1002,
+    "excluded_unclear_rows": 1,
+    "bucket_agreement": 0.754491,
+    "bucket_agreement_pct": 75.45,
+    "exact_score_agreement": 0.607784,
+    "exact_score_agreement_pct": 60.78
+  },
+  "operational_metrics": {
+    "confidence_threshold": 0.5,
+    "human_review_count": 84,
+    "human_review_rate": 0.083749,
+    "human_review_rate_pct": 8.37,
+    "meets_ai10_review_rate_target": true,
+    "prob_sum_violations": 0,
+    "confidence_distribution": {
+      "min": 0.2142,
+      "p10": 0.5092,
+      "p50": 0.7078,
+      "p90": 0.9143,
+      "mean": 0.6993
+    }
+  },
+  "stt_sample": {
+    "model": "openai/whisper-large-v3",
+    "sample_size": 10,
+    "v1_schema_valid_count": 10,
+    "v1_columns": [
+      "file",
+      "model",
+      "text",
+      "text_norm",
+      "min_avg_logprob",
+      "max_no_speech_prob",
+      "needs_review",
+      "review_reasons",
+      "dup_text_size",
+      "error"
+    ],
+    "error_count": 0,
+    "needs_review_count": 0,
+    "latency_ms": {
+      "n": 10,
+      "min": 20662.03,
+      "p50": 21545.31,
+      "p95": 24793.36,
+      "max": 25227.86,
+      "mean": 22313.28
+    },
+    "files": [
+      {
+        "audio_file": "frustrated_0001.wav",
+        "duration_seconds": 8.0,
+        "latency_ms": 23947.13,
+        "min_avg_logprob": -0.0341,
+        "max_no_speech_prob": 0.0129,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "mad_0003.wav",
+        "duration_seconds": 11.112,
+        "latency_ms": 25227.86,
+        "min_avg_logprob": -0.1186,
+        "max_no_speech_prob": 0.012,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0109.wav",
+        "duration_seconds": 6.784,
+        "latency_ms": 20662.03,
+        "min_avg_logprob": -0.2015,
+        "max_no_speech_prob": 0.0203,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0500.wav",
+        "duration_seconds": 9.748,
+        "latency_ms": 24262.3,
+        "min_avg_logprob": -0.2231,
+        "max_no_speech_prob": 0.0275,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "calm_0136.wav",
+        "duration_seconds": 9.102,
+        "latency_ms": 23231.28,
+        "min_avg_logprob": -0.1188,
+        "max_no_speech_prob": 0.0157,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0264.wav",
+        "duration_seconds": 6.933,
+        "latency_ms": 20888.83,
+        "min_avg_logprob": -0.0974,
+        "max_no_speech_prob": 0.0776,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "satisfied_0058.wav",
+        "duration_seconds": 5.845,
+        "latency_ms": 20973.23,
+        "min_avg_logprob": -0.0438,
+        "max_no_speech_prob": 0.0132,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0122.wav",
+        "duration_seconds": 5.013,
+        "latency_ms": 20849.52,
+        "min_avg_logprob": -0.1548,
+        "max_no_speech_prob": 0.106,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0403.wav",
+        "duration_seconds": 5.818,
+        "latency_ms": 21216.42,
+        "min_avg_logprob": -0.2097,
+        "max_no_speech_prob": 0.0175,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      },
+      {
+        "audio_file": "frustrated_0485.wav",
+        "duration_seconds": 8.29,
+        "latency_ms": 21874.19,
+        "min_avg_logprob": -0.1177,
+        "max_no_speech_prob": 0.0624,
+        "needs_review": false,
+        "review_reasons": "",
+        "v1_columns_valid": true,
+        "error": ""
+      }
+    ]
+  },
+  "latency_ms": {
+    "transcribe": {
+      "n": 10,
+      "min": 20662.03,
+      "p50": 21545.31,
+      "p95": 24793.36,
+      "max": 25227.86,
+      "mean": 22313.28
+    },
+    "classify": {
+      "n": 30,
+      "min": 51512.14,
+      "p50": 52934.81,
+      "p95": 57465.12,
+      "max": 58411.42,
+      "mean": 53558.23
+    },
+    "priority": {
+      "n": 30,
+      "min": 0.02,
+      "p50": 0.02,
+      "p95": 0.02,
+      "max": 0.03,
+      "mean": 0.02
+    },
+    "route": {
+      "n": 30,
+      "min": 0.92,
+      "p50": 0.97,
+      "p95": 1.29,
+      "max": 129.72,
+      "mean": 5.28
+    },
+    "brief": {
+      "n": 30,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.38,
+      "mean": 0.01
+    },
+    "end_to_end": {
+      "n": 10,
+      "min": 74298.07,
+      "p50": 78710.76,
+      "p95": 80528.09,
+      "max": 81121.53,
+      "mean": 77775.09
+    },
+    "full_split_classification_seconds": 449.56,
+    "full_split_batch_size": 32
+  },
+  "hardware": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8,
+    "python_version": "3.11.9",
+    "classifier_device": "cpu",
+    "stt_device": "cpu",
+    "stt_compute_type": "int8",
+    "cuda_available": false,
+    "cuda_device_name": null,
+    "packages": {
+      "torch": "2.15.0+cpu",
+      "transformers": "5.24.1",
+      "faster-whisper": "1.2.1",
+      "scikit-learn": "1.9.1",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    },
+    "prd_p95_target_ms": 10000.0,
+    "meets_prd_p95_target": false,
+    "hardware_note": "Measured on local CPU hardware; PRD <= 10s p95 latency target assumes a production GPU server (PRD L8/R3)."
+  },
+  "artifacts": {
+    "eval_report_json": "E:\\migration\\Projects\\SVR\\runs\\eval_validation_production\\eval_report.json",
+    "eval_summary_md": "E:\\migration\\Projects\\SVR\\runs\\eval_validation_production\\eval_summary.md"
+  }
+}

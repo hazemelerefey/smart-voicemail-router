@@ -36,9 +36,17 @@ if [ ! -f ".env" ]; then
   SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
   FERNET_KEY="$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
   PG_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+  BOOTSTRAP_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+  GRAFANA_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
   sed -i "s|^SVR_ENV=.*|SVR_ENV=production|" .env
   sed -i "s|^SVR_SECRET_KEY=.*|SVR_SECRET_KEY=${SECRET_KEY}|" .env
   sed -i "s|^SVR_ENCRYPTION_KEY=.*|SVR_ENCRYPTION_KEY=${FERNET_KEY}|" .env
+  sed -i "s|^SVR_BOOTSTRAP_PASSWORD=.*|SVR_BOOTSTRAP_PASSWORD=${BOOTSTRAP_PASS}|" .env
+  if grep -q '^GRAFANA_ADMIN_PASSWORD=' .env; then
+    sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=${GRAFANA_PASS}|" .env
+  else
+    echo "GRAFANA_ADMIN_PASSWORD=${GRAFANA_PASS}" >> .env
+  fi
   if grep -q '^POSTGRES_PASSWORD=' .env; then
     sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${PG_PASS}|" .env
   else
@@ -46,7 +54,7 @@ if [ ! -f ".env" ]; then
   fi
   sed -i "s|^SVR_COOKIE_SECURE=.*|SVR_COOKIE_SECURE=true|" .env
   sed -i "s|^SVR_LOW_MEMORY_MODE=.*|SVR_LOW_MEMORY_MODE=0|" .env
-  echo "Created .env. Please review SVR_DOMAIN, SVR_CORS_ORIGINS, and SVR_BOOTSTRAP_PASSWORD before exposing publicly."
+  echo "Created .env with generated secrets. Review SVR_DOMAIN and SVR_CORS_ORIGINS before exposing publicly."
 fi
 
 if [ ! -d "models/marbertv2-single-task/seed_99" ]; then

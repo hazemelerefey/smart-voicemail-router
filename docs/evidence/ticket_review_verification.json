@@ -1,0 +1,152 @@
+{
+  "verified_at_utc": "2026-11-28T20:24:05Z",
+  "command": "python ops/reprocess_tickets.py --ticket-ids d18eb2ea-087b-4f91-ae89-e747a991ef6c 249ab615-99a2-4bd4-9623-ee97fa1ea031 d7830282-d813-4df9-9218-7e47110da61d",
+  "policy": {
+    "svr_transcript_edit_enabled": false,
+    "qa_sampling_separated_from_needs_human_review": true,
+    "weekly_sample_rate": 0.05
+  },
+  "isolation_proof": {
+    "reprocessed_count": 3,
+    "untouched_tickets_verified": 34,
+    "untouched_diffs": 0
+  },
+  "queue_totals_after": {
+    "total_tickets": 37,
+    "ready_tickets": 36,
+    "escalated_needs_human_review": 1,
+    "qa_sampled_tickets": 2
+  },
+  "tickets": {
+    "d18eb2ea-087b-4f91-ae89-e747a991ef6c": {
+      "ticket_id": "d18eb2ea-087b-4f91-ae89-e747a991ef6c",
+      "original_filename": null,
+      "status": "ready",
+      "complaint_category": "sim_services",
+      "complaint_urgency": "medium",
+      "customer_state": "frustrated",
+      "churn_risk": "not_at_risk",
+      "confidence": 0.647029,
+      "needs_human_review": false,
+      "review_reason": null,
+      "qa_sampled": false,
+      "assigned_agent": "Network Care Specialist",
+      "route_reason": "Assigned to Network Care Specialist: matched skill 'Network' for 'sim_services', available on shift, concurrent load 13/25 (first eligible in seed order). Verified by VoiceGate Orchestrator (adjudicated).",
+      "processing_ms": 59935.42,
+      "updated_at": "2026-11-28 20:23:27.592351",
+      "voicegate_backend_used": "analyze_only",
+      "voicegate_status": "verified",
+      "voicegate_correction_applied": false,
+      "voicegate_rounds_run": 0,
+      "adjudicator_mode": "adjudicated",
+      "adjudicator_changed_fields": [
+        "complaint_category"
+      ],
+      "stage_status": {
+        "intake": "ok",
+        "transcribe": "ok",
+        "verify_transcript": "ok",
+        "classify": "ok",
+        "adjudicate": "overridden",
+        "priority": "ok",
+        "route": "ok",
+        "brief": "ok"
+      },
+      "stage_timing_ms": {
+        "transcribe": 32267.03,
+        "verify_transcript": 0.12,
+        "classify": 5494.73,
+        "adjudicate": 22159.12,
+        "priority": 0.01,
+        "route": 2.67,
+        "brief": 4.1
+      }
+    },
+    "249ab615-99a2-4bd4-9623-ee97fa1ea031": {
+      "ticket_id": "249ab615-99a2-4bd4-9623-ee97fa1ea031",
+      "original_filename": null,
+      "status": "ready",
+      "complaint_category": "balance_and_data",
+      "complaint_urgency": "high",
+      "customer_state": "calm",
+      "churn_risk": "not_at_risk",
+      "confidence": 0.6,
+      "needs_human_review": false,
+      "review_reason": null,
+      "qa_sampled": true,
+      "assigned_agent": "Billing & Bundles Specialist",
+      "route_reason": "Assigned to Billing & Bundles Specialist: matched skill 'Billing' for 'balance_and_data', available on shift, concurrent load 11/25 (first eligible in seed order). Verified by VoiceGate Orchestrator (adjudicated).",
+      "processing_ms": 22416.31,
+      "updated_at": "2026-11-28 20:23:50.019848",
+      "voicegate_backend_used": "analyze_only",
+      "voicegate_status": "verified",
+      "voicegate_correction_applied": false,
+      "voicegate_rounds_run": 0,
+      "adjudicator_mode": "adjudicated",
+      "adjudicator_changed_fields": [
+        "complaint_urgency"
+      ],
+      "stage_status": {
+        "intake": "ok",
+        "transcribe": "ok",
+        "verify_transcript": "ok",
+        "classify": "ok",
+        "adjudicate": "overridden",
+        "priority": "ok",
+        "route": "ok",
+        "brief": "ok"
+      },
+      "stage_timing_ms": {
+        "transcribe": 6156.21,
+        "verify_transcript": 0.1,
+        "classify": 3141.25,
+        "adjudicate": 13112.55,
+        "priority": 0.01,
+        "route": 2.13,
+        "brief": 0.62
+      }
+    },
+    "d7830282-d813-4df9-9218-7e47110da61d": {
+      "ticket_id": "d7830282-d813-4df9-9218-7e47110da61d",
+      "original_filename": null,
+      "status": "ready",
+      "complaint_category": "offers_and_packages",
+      "complaint_urgency": "low",
+      "customer_state": "calm",
+      "churn_risk": "not_at_risk",
+      "confidence": 0.724831,
+      "needs_human_review": false,
+      "review_reason": null,
+      "qa_sampled": true,
+      "assigned_agent": "Billing & Bundles Specialist",
+      "route_reason": "Assigned to Billing & Bundles Specialist: matched skill 'Billing' for 'offers_and_packages', available on shift, concurrent load 11/25 (first eligible in seed order). Verified by VoiceGate Orchestrator (fast_verified).",
+      "processing_ms": 13745.18,
+      "updated_at": "2026-11-28 20:24:03.777568",
+      "voicegate_backend_used": "analyze_only",
+      "voicegate_status": "verified",
+      "voicegate_correction_applied": false,
+      "voicegate_rounds_run": 0,
+      "adjudicator_mode": "fast_verified",
+      "adjudicator_changed_fields": [],
+      "stage_status": {
+        "intake": "ok",
+        "transcribe": "ok",
+        "verify_transcript": "ok",
+        "classify": "ok",
+        "adjudicate": "ok",
+        "priority": "ok",
+        "route": "ok",
+        "brief": "ok"
+      },
+      "stage_timing_ms": {
+        "transcribe": 6490.86,
+        "verify_transcript": 0.1,
+        "classify": 3184.56,
+        "adjudicate": 4064.87,
+        "priority": 0.01,
+        "route": 1.15,
+        "brief": 0.54
+      }
+    }
+  }
+}

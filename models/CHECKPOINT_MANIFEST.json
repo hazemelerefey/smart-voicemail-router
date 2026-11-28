@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "description": "In-repo SHA-256 verification manifest for SVR production MARBERTv2 checkpoints (weights distributed outside Git on Google Drive and exported locally via ops/download_models.py).",
+  "model_family": "UBC-NLP/MARBERTv2 (single-task, lr=2e-5, dataset_version=v2)",
+  "drive_sources": {
+    "production_seed_99": "https://drive.google.com/drive/folders/1wZPNugbk9Mxkl-zG1pLnP_nac9QWY_tG",
+    "all_5_seeds_and_manifest": "https://drive.google.com/drive/folders/1HarYxoqG-YWW-IR5n-PkEWBV-gV4I6Rv",
+    "handoff_and_sha256_manifest": "https://drive.google.com/drive/folders/1UbB6vuA4u1IEiWQFwb3ySynAE0kEwEWw"
+  },
+  "guarded_5_seed_test_run": {
+    "run_id": "marbertv2-lr2e5-clean-20261119-test",
+    "test_file_sha256": "28ce608e6c858dbb3b9d5b5d6aec3a27160757e00b192ed06aac40a40ffaaad4",
+    "combined_20_checkpoint_sha256": "7b737457c0ed3bebce02964d325e26729049fb5b5eea57712969ab8b8032fbef",
+    "ledger_path": "runs/test_evaluations.json",
+    "report_path": "runs/test-evaluation-report-2026-11-24.md"
+  },
+  "production_seed_99": {
+    "combined_4_head_sha256": "7093cbf8d34043878c25f4ed5638969fdd9133e692c5de8cbeada18576fdd002",
+    "heads": {
+      "complaint_category": {
+        "pytorch_safetensors": {
+          "relative_path": "seed_99/complaint_category/model.safetensors",
+          "size_bytes": 651422764,
+          "sha256": "8b4343c6cbc0adba6577a51abf2fdfbd4cb1240ccae837fbf666762d480246bd"
+        },
+        "onnx_int8": {
+          "relative_path": "seed_99/complaint_category/model_int8.onnx",
+          "size_bytes": 395167269,
+          "sha256": "98b6be5189632fccfbbd6511b535bdcd780d27d457da9858d59e83f74e0c3b6a"
+        }
+      },
+      "complaint_urgency": {
+        "pytorch_safetensors": {
+          "relative_path": "seed_99/complaint_urgency/model.safetensors",
+          "size_bytes": 651398148,
+          "sha256": "193320afd041374730a7b127f30d12012bd97244dcf46c9b5974d983080a3a7e"
+        },
+        "onnx_int8": {
+          "relative_path": "seed_99/complaint_urgency/model_int8.onnx",
+          "size_bytes": 395161093,
+          "sha256": "6d12c1817b17941119a47f6ea8037cdb1edbe756814864c33537ffc2adf5abdb"
+        }
+      },
+      "customer_state": {
+        "pytorch_safetensors": {
+          "relative_path": "seed_99/customer_state/model.safetensors",
+          "size_bytes": 651401224,
+          "sha256": "0717d740041dc4b7b42ef96fe27b8a8fbd6a857d6d5e823bc6d62f458cb3898c"
+        },
+        "onnx_int8": {
+          "relative_path": "seed_99/customer_state/model_int8.onnx",
+          "size_bytes": 395161865,
+          "sha256": "8bddf391d0013c2003d2e0c999869cefd22b65b11666900f35bd6d402c1d1419"
+        }
+      },
+      "churn_risk": {
+        "pytorch_safetensors": {
+          "relative_path": "seed_99/churn_risk/model.safetensors",
+          "size_bytes": 651395072,
+          "sha256": "468617a076fbd0dc06a1e6daf14560cc2a7b504d9fdd6831aac5c0ed68db33b3"
+        },
+        "onnx_int8": {
+          "relative_path": "seed_99/churn_risk/model_int8.onnx",
+          "size_bytes": 395160321,
+          "sha256": "3e07ac24122404cad039c15962e3afc057f80175adc6daa9da9bed5d9c54bb89"
+        }
+      }
+    }
+  }
+}
