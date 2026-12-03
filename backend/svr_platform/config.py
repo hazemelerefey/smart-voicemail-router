@@ -88,8 +88,8 @@ class Settings(BaseSettings):
     # VoiceGate Cognitive Context Layer, 4-Layer Memory, and Classification Adjudicator
     ollama_embed_model: str = Field(default="bge-m3:latest", alias="OLLAMA_EMBED_MODEL")
     adjudicator_enabled: bool = Field(default=True, alias="SVR_ADJUDICATOR_ENABLED")
-    adjudicator_conf_trigger: float = Field(default=0.50, alias="SVR_ADJUDICATOR_CONF_TRIGGER")
-    adjudicator_margin_trigger: float = Field(default=0.0, alias="SVR_ADJUDICATOR_MARGIN_TRIGGER")
+    adjudicator_conf_trigger: float = Field(default=0.68, alias="SVR_ADJUDICATOR_CONF_TRIGGER")
+    adjudicator_margin_trigger: float = Field(default=0.25, alias="SVR_ADJUDICATOR_MARGIN_TRIGGER")
     adjudicator_knn_k: int = Field(default=7, alias="SVR_ADJUDICATOR_KNN_K")
     memory_enabled: bool = Field(default=True, alias="SVR_MEMORY_ENABLED")
     memory_train_seed_csv: str = Field(default="", alias="SVR_MEMORY_TRAIN_SEED_CSV")
