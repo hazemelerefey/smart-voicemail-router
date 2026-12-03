@@ -121,6 +121,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       SVR_SECRET_KEY: ${SVR_SECRET_KEY:?Set SVR_SECRET_KEY in .env}
       SVR_ENCRYPTION_KEY: ${SVR_ENCRYPTION_KEY:?Set SVR_ENCRYPTION_KEY in .env}
+      SVR_BOOTSTRAP_PASSWORD: ${SVR_BOOTSTRAP_PASSWORD:?Set SVR_BOOTSTRAP_PASSWORD in .env}
       SVR_STORAGE_DIR: /data/storage
       SVR_MODELS_DIR: /data/models/marbertv2-single-task
       SVR_STT_BACKEND: ${SVR_STT_BACKEND:-faster_whisper}
