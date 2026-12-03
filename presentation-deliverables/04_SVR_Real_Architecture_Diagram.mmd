@@ -1,0 +1,87 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Segoe UI, Inter, Arial, sans-serif', 'fontSize': '13px', 'primaryColor': '#EFF6FF', 'primaryTextColor': '#0F172A', 'primaryBorderColor': '#3B82F6', 'lineColor': '#475569', 'secondaryColor': '#F0FDFA', 'tertiaryColor': '#FFFBEB'}}}%%
+flowchart TB
+    subgraph L1["1. Client Presentation & RBAC Console (frontend/src)"]
+        direction LR
+        OPS["Telecom Operators<br/>Admin | Supervisor | Agent"] --> UI["React 19 + Vite + TanStack (:3000)<br/>17 Routes | EN/AR RTL+Bidi | Dark/Light"]
+        UI --> REC["Browser 16 kHz WAV Recorder<br/>& File Intake (<=25 MB, <=60 s)"]
+    end
+
+    subgraph L2["2. Edge Proxy & FastAPI Gateway (backend/svr_platform/api)"]
+        direction LR
+        PROXY["Caddy / Nginx Proxy<br/>HSTS | CSP script-src 'self'"] --> API["FastAPI Server (uvicorn :8000)<br/>29 Endpoints | Argon2id + Cookie + CSRF"]
+        API --> INGEST["Audio Intake & Security<br/>FFmpeg | SHA-256 | Fernet AES"]
+        API <--> WSHUB["WebSocket Hub (/ws/queue)<br/>Real-Time Status Push"]
+    end
+
+    subgraph L3["3. Async Queue & Stateful Orchestration (ops/worker_runner.py)"]
+        direction LR
+        REDIS["Redis 7 AOF Broker (Prod) / Local Task<br/>Queue + Inflight ZSET + Pub/Sub Events"] --> WORKER["Distributed Worker & Crash Reaper<br/>Atomic RPOPLPUSH / ZADD Lease"]
+        WORKER --> ORCH["VoiceGate Stateful Orchestrator<br/>Sequential 6 GB VRAM Pipeline Control"]
+    end
+
+    subgraph L4["4. Sequential 6 GB VRAM Local-First AI Pipeline (Zero Cloud LLM Calls)"]
+        direction TB
+        subgraph AI_MAIN["Primary Execution Path (Sequential VRAM Unload)"]
+            direction LR
+            STT["1. Arabic ASR (GPU INT8, ~2.7-3.2 GB)<br/>Cohere Arabic INT8 + silero-vad<br/>Unloads VRAM After STT"] --> NORM["2. Text Normalizer & Guard<br/>Arabic Unicode | Lang Mix<br/>Immutable Transcript"]
+            NORM --> MARBERT["3. 4-Head Classifier (CPU ONNX INT8)<br/>MARBERTv2 seed_99 (0 GB VRAM)<br/>Temp Calibration + Routing Gate"]
+            MARBERT -->|"Conf < 0.50"| ADJ["4. Fallback Adjudicator<br/>Ollama qwen2.5:3b (keep_alive=0)<br/>+ bge-m3 kNN (k=7) Memory"]
+            MARBERT -->|"Conf >= 0.50"| RULES["5. Rules Engine (<2 ms)<br/>Score (0-6) | Skill/Load Route<br/>AR/EN Brief | 5% QA Sample"]
+            ADJ --> RULES
+        end
+
+        subgraph AI_FALLBACK["Configured Fallbacks & Safety Escalation"]
+            direction LR
+            FB_STT["CPU / Alt STT Fallbacks<br/>faster-whisper large-v3 INT8 (lang=ar)<br/>cohere_bf16 (>=8 GB) | cohere_gguf"]
+            FB_CLS["Classification Fallbacks<br/>PyTorch MARBERTv2 (safetensors)<br/>Opt-in aya-expanse:8b (>=8 GB)"]
+            ESC["Human Routing Queue (/review-queue)<br/>Low Conf | Unclear | No Agent | Kill-Switch"]
+        end
+
+        STT -. "CPU / No CUDA" .-> FB_STT
+        MARBERT -. "No ONNX" .-> FB_CLS
+        RULES -. "Gate Failed" .-> ESC
+    end
+
+    subgraph L5["5. Persistence, Encrypted Storage & Cognitive Memory"]
+        direction LR
+        DB[("PostgreSQL 16 (Prod) / SQLite WAL<br/>tickets, voicemails, users, agents,<br/>audit_events, eval_runs, ai_logs")]
+        ENC[("Encrypted Audio & Checkpoints<br/>storage/voicemails/*.wav.enc (Fernet)<br/>models/marbertv2-single-task/seed_99/")]
+        MEM[("VoiceGate 4-Layer Memory Store<br/>memory_episodes (475+) | semantic_entries<br/>procedural_rules | training_feedback")]
+    end
+
+    subgraph L6["6. Observability, Ops Tooling & CI/CD Gates (.github/workflows/ci.yml)"]
+        direction LR
+        OBS["Prometheus v2.55 + Grafana 11.3<br/>/api/metrics | p95 <= 30s SLA (20s warn)<br/>Alerts: Review > 20% | Down > 2m"]
+        OPS_TOOLS["Ops & Compose Overlays<br/>prod.yml + gpu-6gb.yml | deploy_server.sh<br/>backup_restore | retention_purge | reprocess"]
+        CICD["CI Quality & Security Gates<br/>276 Pytest Tests | tsc & vite build<br/>pip/npm audit | 0 em/en dashes"]
+    end
+
+    UI --> PROXY
+    INGEST --> REDIS
+    INGEST --> ENC
+    REDIS -. "Pub/Sub" .-> WSHUB
+    ORCH --> STT
+    RULES --> DB
+    ADJ <--> MEM
+    API --> DB
+    DB --> OBS
+    ENC --> OPS_TOOLS
+    MEM --> CICD
+
+    classDef client fill:#EFF6FF,stroke:#2563EB,stroke-width:1.5px,color:#0F172A;
+    classDef gateway fill:#EEF2FF,stroke:#4F46E5,stroke-width:1.5px,color:#0F172A;
+    classDef queue fill:#F5F3FF,stroke:#7C3AED,stroke-width:1.5px,color:#0F172A;
+    classDef ai fill:#F0FDFA,stroke:#0D9488,stroke-width:1.5px,color:#0F172A;
+    classDef fallback fill:#FFFBEB,stroke:#D97706,stroke-width:1.3px,stroke-dasharray: 5 3,color:#78350F;
+    classDef storage fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#0F172A;
+    classDef obs fill:#F8FAFC,stroke:#475569,stroke-width:1.5px,color:#0F172A;
+    classDef rules fill:#ECFDF5,stroke:#059669,stroke-width:1.6px,color:#064E3B;
+
+    class OPS,UI,REC client;
+    class PROXY,API,INGEST,WSHUB gateway;
+    class REDIS,WORKER,ORCH queue;
+    class STT,NORM,MARBERT,ADJ ai;
+    class RULES rules;
+    class FB_STT,FB_CLS,ESC fallback;
+    class DB,ENC,MEM storage;
+    class OBS,OPS_TOOLS,CICD obs;
