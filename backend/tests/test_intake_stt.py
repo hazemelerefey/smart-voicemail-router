@@ -16,7 +16,7 @@ from svr_platform.services.intake import (
     decode_to_wav_16k_mono,
     validate_and_probe_audio,
 )
-from svr_platform.services.stt import STT_V1_COLUMNS, WhisperSTTService
+from svr_platform.services.stt import CohereArabicSTTService, STT_V1_COLUMNS, WhisperSTTService
 from svr_platform.services.text_norm import detect_language_mix, normalize_transcript
 
 
@@ -147,3 +147,55 @@ def test_stt_produces_locked_10_columns_and_retries_on_failure():
     assert fail_res.needs_review is True
     assert fail_res.review_reasons == "stt_error"
     assert "whisper backend offline" in fail_res.error
+
+
+def test_cohere_get_model_disables_remote_kernels_with_typeerror_fallback(monkeypatch):
+    import sys
+    import types
+
+    recorded_calls: list[dict[str, object]] = []
+
+    class _FakeModel:
+        def eval(self):
+            return self
+
+    class _FakeCohereCls:
+        @classmethod
+        def from_pretrained(cls, model_id: str, **kwargs):
+            recorded_calls.append({"model_id": model_id, **kwargs})
+            return _FakeModel()
+
+    class _FakeAutoProcessor:
+        @classmethod
+        def from_pretrained(cls, model_id: str, **_kwargs):
+            return object()
+
+    fake_tf = types.ModuleType("transformers")
+    fake_tf.CohereAsrForConditionalGeneration = _FakeCohereCls
+    fake_tf.AutoProcessor = _FakeAutoProcessor
+    monkeypatch.setitem(sys.modules, "transformers", fake_tf)
+
+    svc = CohereArabicSTTService(backend_mode="cohere_gpu_int8", device="cpu", local_files_only=True)
+    model, _proc = svc._get_model()
+    assert isinstance(model, _FakeModel)
+    assert recorded_calls[0]["use_kernels"] is False
+    assert recorded_calls[0]["local_files_only"] is True
+
+    # Simulate older transformers that rejects use_kernels kwarg
+    legacy_calls: list[dict[str, object]] = []
+
+    class _LegacyCohereCls:
+        @classmethod
+        def from_pretrained(cls, model_id: str, **kwargs):
+            legacy_calls.append({"model_id": model_id, **kwargs})
+            if "use_kernels" in kwargs:
+                raise TypeError("got an unexpected keyword argument 'use_kernels'")
+            return _FakeModel()
+
+    fake_tf.CohereAsrForConditionalGeneration = _LegacyCohereCls
+    svc_legacy = CohereArabicSTTService(backend_mode="cohere_gpu_int8", device="cpu", local_files_only=True)
+    legacy_model, _ = svc_legacy._get_model()
+    assert isinstance(legacy_model, _FakeModel)
+    assert len(legacy_calls) == 2
+    assert "use_kernels" in legacy_calls[0]
+    assert "use_kernels" not in legacy_calls[1]

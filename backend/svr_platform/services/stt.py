@@ -572,6 +572,30 @@ class WhisperSTTService(BaseSTTService):
                     logger.warning("Failed to remove temp STT wav %s: %s", tmp_path, exc)
 
 
+def _load_cohere_model_with_fallbacks(model_cls: Any, model_id: str, load_kwargs: dict[str, Any]) -> Any:
+    """Load Cohere ASR while disabling remote kernel fetches, with clean fallbacks."""
+    kwargs = dict(load_kwargs)
+    # transformers>=5 enables use_kernels=True by default and tries to write
+    # kernels-community/activation into HF_HOME even when local_files_only=True.
+    kwargs.setdefault("use_kernels", False)
+    try:
+        return model_cls.from_pretrained(model_id, **kwargs)
+    except TypeError as exc:
+        if "use_kernels" not in str(exc):
+            raise
+        kwargs.pop("use_kernels", None)
+        return model_cls.from_pretrained(model_id, **kwargs)
+    except Exception:
+        kwargs["trust_remote_code"] = True
+        try:
+            return model_cls.from_pretrained(model_id, **kwargs)
+        except TypeError as exc:
+            if "use_kernels" not in str(exc):
+                raise
+            kwargs.pop("use_kernels", None)
+            return model_cls.from_pretrained(model_id, **kwargs)
+
+
 class CohereArabicSTTService(BaseSTTService):
     """Local CohereLabs/cohere-transcribe-arabic-07-2026 STT service (INT8 GPU, BF16, or GGUF)."""
 
@@ -689,11 +713,10 @@ class CohereArabicSTTService(BaseSTTService):
             elif self.device == "cuda" and torch.cuda.is_available():
                 load_kwargs["device_map"] = "auto"
 
-            try:
-                model = model_cls.from_pretrained(self.model_id, **load_kwargs)
-            except Exception:
-                load_kwargs["trust_remote_code"] = True
-                model = model_cls.from_pretrained(self.model_id, **load_kwargs)
+            if self.compute_type == "int8":
+                logging.getLogger("bitsandbytes.autograd._functions").setLevel(logging.ERROR)
+
+            model = _load_cohere_model_with_fallbacks(model_cls, self.model_id, load_kwargs)
 
             model.eval()
             self._processor = processor
