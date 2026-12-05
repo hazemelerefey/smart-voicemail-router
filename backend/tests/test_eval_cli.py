@@ -220,20 +220,21 @@ def test_checkpoint_set_sha256_is_deterministic(tmp_path: Path):
 def test_routing_agreement_fr20_telecom_skill_mapping():
     truth_rows = [
         {"audio_file": "a1.wav", "complaint_category": "network_and_connectivity"},  # Network
-        {"audio_file": "a2.wav", "complaint_category": "no_reply_or_long_wait"},  # Network
-        {"audio_file": "a3.wav", "complaint_category": "billing_and_charges"},  # Billing
-        {"audio_file": "a4.wav", "complaint_category": "balance_and_data"},  # Billing
-        {"audio_file": "a5.wav", "complaint_category": "app_and_account"},  # General
+        {"audio_file": "a2.wav", "complaint_category": "billing_and_charges"},  # Billing
+        {"audio_file": "a3.wav", "complaint_category": "balance_and_data"},  # Billing
+        {"audio_file": "a4.wav", "complaint_category": "app_and_account"},  # App
+        {"audio_file": "a5.wav", "complaint_category": "no_reply_or_long_wait"},  # Care
     ]
     pred_rows = [
         # Same skill (Network) despite different fine-grained category -> agrees on routing
         {"audio_file": "a1.wav", "complaint_category": "sim_services"},
-        {"audio_file": "a2.wav", "complaint_category": "no_reply_or_long_wait"},
         # Exact Billing match -> agrees
-        {"audio_file": "a3.wav", "complaint_category": "offers_and_packages"},
+        {"audio_file": "a2.wav", "complaint_category": "offers_and_packages"},
         # Wrong skill (Network instead of Billing) -> disagrees
-        {"audio_file": "a4.wav", "complaint_category": "network_and_connectivity"},
-        # Exact General match -> agrees
+        {"audio_file": "a3.wav", "complaint_category": "network_and_connectivity"},
+        # Exact App match -> agrees (exact category match)
+        {"audio_file": "a4.wav", "complaint_category": "app_and_account"},
+        # Same skill (Care) -> agrees
         {"audio_file": "a5.wav", "complaint_category": "cancellation_request"},
     ]
 
@@ -245,14 +246,16 @@ def test_routing_agreement_fr20_telecom_skill_mapping():
     assert result["routing_agreement_pct"] == 80.0
     assert result["exact_category_match_rate"] == pytest.approx(0.2)
     assert result["meets_ai9_threshold"] is True
-    assert result["per_skill"]["Network"]["agreed"] == 2
+    assert result["per_skill"]["Network"]["agreed"] == 1
     assert result["per_skill"]["Billing"]["agreed"] == 1
-    assert result["per_skill"]["General"]["agreed"] == 1
-    assert result["confusion_matrix"]["labels"] == ["Network", "Billing", "General"]
+    assert result["per_skill"]["App"]["agreed"] == 1
+    assert result["per_skill"]["Care"]["agreed"] == 1
+    assert result["confusion_matrix"]["labels"] == ["Network", "Billing", "App", "Care"]
     assert result["confusion_matrix"]["counts"] == [
-        [2, 0, 0],
-        [1, 1, 0],
-        [0, 0, 1],
+        [1, 0, 0, 0],
+        [1, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
     ]
 
 

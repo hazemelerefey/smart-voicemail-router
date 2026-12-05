@@ -104,7 +104,7 @@ def _login(client: TestClient, email: str, password: str) -> dict[str, str]:
 def test_wf1_upload_pipeline_dedup_validation_and_audio_playback(api_env):
     app, cfg, state = api_env
     with TestClient(app) as client:
-        headers = _login(client, "supervisor@telecom.local", cfg.svr_bootstrap_password)
+        headers = _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
 
         # Invalid format rejected BEFORE creating any ticket
         bad_fmt = client.post(
@@ -166,7 +166,7 @@ def test_wf1_upload_pipeline_dedup_validation_and_audio_playback(api_env):
         assert detail["churn_risk"] == "not_at_risk"
         assert detail["priority_score"] == 4
         assert detail["queue_priority"] == "normal"
-        assert detail["assigned_agent_name"] == "Network Care Specialist"
+        assert detail["assigned_agent_name"] == "Ahmed El-Masry"
         assert detail["language_mix"] == "english_telecom_terms"
         assert set(detail["stt_v1_json"].keys()) == {
             "file",
@@ -204,7 +204,7 @@ def test_wf1_upload_pipeline_dedup_validation_and_audio_playback(api_env):
 def test_wf2_preview_and_apply_correction_and_wf3_lifecycle(api_env):
     app, cfg, state = api_env
     with TestClient(app) as client:
-        headers = _login(client, "supervisor@telecom.local", cfg.svr_bootstrap_password)
+        headers = _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
 
         # Create a low-confidence ticket so it enters Human Review Queue (WF3)
         state["prediction"] = _build_prediction(
@@ -245,7 +245,7 @@ def test_wf2_preview_and_apply_correction_and_wf3_lifecycle(api_env):
         prev = prev_res.json()
         assert prev["priority_score"] == 6
         assert prev["queue_priority"] == "urgent"
-        assert prev["recommended_agent_name"] == "Billing & Bundles Specialist"
+        assert prev["recommended_agent_name"] == "Sara Ibrahim"
 
         # Confirm DB was NOT mutated by preview
         unchanged = client.get(f"/api/tickets/{ticket_id}").json()
@@ -269,7 +269,7 @@ def test_wf2_preview_and_apply_correction_and_wf3_lifecycle(api_env):
         assert corrected["complaint_category"] == "billing_and_charges"
         assert corrected["priority_score"] == 5  # high(3) + at_risk(2) + calm(0)
         assert corrected["queue_priority"] == "high"
-        assert corrected["assigned_agent_name"] == "Billing & Bundles Specialist"
+        assert corrected["assigned_agent_name"] == "Sara Ibrahim"
         assert corrected["status"] == "ready"
         assert corrected["needs_human_review"] is False
         assert corrected["label_sources"]["complaint_category"] == "human"
@@ -280,27 +280,39 @@ def test_wf2_preview_and_apply_correction_and_wf3_lifecycle(api_env):
         # Verify audit event captures old_value, new_value, actor, and timestamp
         corr_events = [e for e in corrected["audit_events"] if e["action"] == "corrected"]
         assert len(corr_events) == 1
-        assert corr_events[0]["actor"] == "supervisor@telecom.local"
+        assert corr_events[0]["actor"] == "admin@telecom.local"
         assert corr_events[0]["old_value"]["complaint_category"] == "network_and_connectivity"
         assert corr_events[0]["new_value"]["complaint_category"] == "billing_and_charges"
 
-        # Verify capacity consumed (1) and released on resolved -> closed
+        # Verify capacity consumed (1) and strict RBAC: Admin cannot start callbacks or work tickets directly
         agents_before = {a["name"]: a for a in client.get("/api/agents").json()}
-        assert agents_before["Billing & Bundles Specialist"]["current_load"] == 1
+        assert agents_before["Sara Ibrahim"]["current_load"] == 1
+        assert (
+            client.patch(f"/api/tickets/{ticket_id}", json={"status": "in_progress"}, headers=headers).status_code
+            == 403
+        )
+        assert client.post(f"/api/tickets/{ticket_id}/callbacks/start", headers=headers).status_code == 403
 
-        p1 = client.patch(f"/api/tickets/{ticket_id}", json={"status": "in_progress"}, headers=headers)
+        # Assigned specialist Sara handles in_progress -> resolved, releasing load
+        sara_hdrs = _login(client, "sara.billing@telecom.local", cfg.svr_bootstrap_password)
+        p1 = client.patch(f"/api/tickets/{ticket_id}", json={"status": "in_progress"}, headers=sara_hdrs)
         assert p1.status_code == 200
-        p2 = client.patch(f"/api/tickets/{ticket_id}", json={"status": "resolved"}, headers=headers)
+        p2 = client.patch(f"/api/tickets/{ticket_id}", json={"status": "resolved"}, headers=sara_hdrs)
         assert p2.status_code == 200
+
+        # Admin verifies load released, closes resolved ticket, and checks closed -> in_progress 409 state guard
+        headers = _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
         agents_after = {a["name"]: a for a in client.get("/api/agents").json()}
-        assert agents_after["Billing & Bundles Specialist"]["current_load"] == 0
+        assert agents_after["Sara Ibrahim"]["current_load"] == 0
 
         p3 = client.patch(f"/api/tickets/{ticket_id}", json={"status": "closed"}, headers=headers)
         assert p3.status_code == 200
 
-        # Invalid transition from closed -> in_progress rejected with 409
-        bad_trans = client.patch(f"/api/tickets/{ticket_id}", json={"status": "in_progress"}, headers=headers)
+        # Invalid transition from closed -> in_progress rejected with 409 (checked by assigned specialist)
+        sara_hdrs = _login(client, "sara.billing@telecom.local", cfg.svr_bootstrap_password)
+        bad_trans = client.patch(f"/api/tickets/{ticket_id}", json={"status": "in_progress"}, headers=sara_hdrs)
         assert bad_trans.status_code == 409
+        _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
 
 
 def test_wf4_admin_config_fr21_snapshot_isolation_and_kill_switch(api_env):
@@ -407,7 +419,7 @@ def test_wf4_admin_config_fr21_snapshot_isolation_and_kill_switch(api_env):
 
         # PRD 10.5: Supervisor can toggle auto_routing_enabled kill switch, but cannot edit threshold
         client.post("/api/auth/logout", headers=admin_hdrs)
-        sup_hdrs = _login(client, "supervisor@telecom.local", cfg.svr_bootstrap_password)
+        sup_hdrs = _login(client, "network.supervisor@telecom.local", cfg.svr_bootstrap_password)
 
         forbid_thr = client.patch(
             "/api/settings",
@@ -467,8 +479,8 @@ def test_security_sqli_rate_limit_csrf_idor_rbac_mass_assignment_and_headers(api
         assert sqli.status_code == 401
         assert sqli.json()["detail"] == "Invalid email or password."
 
-        # 5. Setup a ticket assigned to Network Care Specialist as supervisor
-        sup_hdrs = _login(client, "supervisor@telecom.local", cfg.svr_bootstrap_password)
+        # 5. Setup a ticket assigned to Ahmed El-Masry (NET-01)
+        sup_hdrs = _login(client, "network.supervisor@telecom.local", cfg.svr_bootstrap_password)
         state["prediction"] = _build_prediction(category="network_and_connectivity", confidence=0.92)
         up = client.post(
             "/api/voicemails",
@@ -495,7 +507,7 @@ def test_security_sqli_rate_limit_csrf_idor_rbac_mass_assignment_and_headers(api
         client.post("/api/auth/logout", headers=sup_hdrs)
 
         # 8. IDOR & RBAC: Billing agent cannot view/play/patch Network agent's ticket or call admin endpoints
-        billing_hdrs = _login(client, "billing.agent@telecom.local", cfg.svr_bootstrap_password)
+        billing_hdrs = _login(client, "sara.billing@telecom.local", cfg.svr_bootstrap_password)
 
         assert client.get(f"/api/tickets/{net_ticket_id}").status_code == 403
         assert client.get(f"/api/voicemails/{net_vm_id}/audio").status_code == 403
@@ -534,7 +546,7 @@ def test_security_sqli_rate_limit_csrf_idor_rbac_mass_assignment_and_headers(api
 
         # Network agent CAN view and transition their own ticket to in_progress -> resolved
         client.post("/api/auth/logout", headers=billing_hdrs)
-        net_hdrs = _login(client, "network.agent@telecom.local", cfg.svr_bootstrap_password)
+        net_hdrs = _login(client, "ahmed.network@telecom.local", cfg.svr_bootstrap_password)
         assert client.get(f"/api/tickets/{net_ticket_id}").status_code == 200
         assert client.get(f"/api/voicemails/{net_vm_id}/audio").status_code == 200
         assert (
@@ -575,7 +587,7 @@ def test_websocket_realtime_push_monitoring_export_and_pagination(api_env):
             with client.websocket_connect("/ws/queue") as ws:
                 ws.receive_json()
 
-        sup_hdrs = _login(client, "supervisor@telecom.local", cfg.svr_bootstrap_password)
+        sup_hdrs = _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
 
         # Create 2 tickets with different priorities for urgent-first sorting & cursor pagination
         state["prediction"] = _build_prediction(
@@ -626,11 +638,27 @@ def test_websocket_realtime_push_monitoring_export_and_pagination(api_env):
             ws.send_text("ping")
             assert ws.receive_json() == {"type": "pong"}
 
-            # Trigger live ticket update via PATCH
+            # Admin cannot mutate ticket directly to in_progress (403); assigned specialist updates it
+            assert (
+                client.patch(
+                    f"/api/tickets/{urgent_id}",
+                    json={"status": "in_progress"},
+                    headers=sup_hdrs,
+                ).status_code
+                == 403
+            )
+            urgent_agent_id = page1["items"][0]["assigned_agent_id"]
+            with app.state.db_manager.session_factory() as db_sess:
+                from svr_platform.models import Agent as DbAgent
+
+                assigned_agent = db_sess.get(DbAgent, urgent_agent_id)
+                assert assigned_agent is not None and assigned_agent.email
+                assigned_email = assigned_agent.email
+            spec_hdrs = _login(client, assigned_email, cfg.svr_bootstrap_password)
             patch_res = client.patch(
                 f"/api/tickets/{urgent_id}",
                 json={"status": "in_progress"},
-                headers=sup_hdrs,
+                headers=spec_hdrs,
             )
             assert patch_res.status_code == 200
 
@@ -638,6 +666,8 @@ def test_websocket_realtime_push_monitoring_export_and_pagination(api_env):
             assert evt["type"] == "ticket_update"
             assert evt["ticket_id"] == urgent_id
             assert evt["status"] == "in_progress"
+
+        _login(client, "admin@telecom.local", cfg.svr_bootstrap_password)
 
         # Monitoring summary, evaluation runs, Prometheus metrics, and audit log CSV/JSON export
         mon = client.get("/api/monitoring/summary")

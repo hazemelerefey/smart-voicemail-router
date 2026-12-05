@@ -45,6 +45,7 @@ class UserResponse(StrictResponseSchema):
     role: UserRole
     active: bool
     linked_agent_id: str | None = None
+    department_id: str | None = None
     created_at: datetime
 
 
@@ -130,12 +131,25 @@ class TicketSummary(StrictResponseSchema):
     queue_priority: str | None = None
     assigned_agent_id: str | None = None
     assigned_agent_name: str | None = None
+    department_id: str | None = None
     route_reason: str
     needs_human_review: bool
     review_reason: str | None = None
     language_mix: str | None = None
     stage_status: dict[str, str]
     processing_ms: float
+    callback_attempts_count: int = 0
+    last_call_id: str | None = None
+    sla_target_minutes: int | None = None
+    sla_started_at: datetime | None = None
+    sla_due_at: datetime | None = None
+    first_callback_at: datetime | None = None
+    response_time_seconds: int | None = None
+    sla_delay_seconds: int | None = None
+    sla_remaining_seconds: int | None = None
+    sla_is_overdue: bool = False
+    sla_state: str = "unscheduled"
+    resolved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -149,6 +163,74 @@ class TicketListResponse(StrictResponseSchema):
     counts_by_bucket: dict[str, int]
     counts_by_status: dict[str, int]
     human_review_count: int
+
+
+class TicketPipelineStationResponse(StrictResponseSchema):
+    key: str
+    label_en: str
+    label_ar: str
+    status: str
+    duration_ms: float | None = None
+    duration_seconds: float | None = None
+    detail_en: str = ""
+    detail_ar: str = ""
+
+
+class SystemStationMetricsResponse(StrictResponseSchema):
+    key: str
+    label_en: str
+    label_ar: str
+    p50_ms: float
+    p95_ms: float
+    mean_ms: float
+    p50_seconds: float
+    mean_seconds: float
+    sample_count: int
+
+
+class SystemUrgentMetricsResponse(StrictResponseSchema):
+    total: int
+    open_count: int
+    resolved_count: int
+    e2e_p95_ms: float
+    avg_response_seconds: float | None = None
+    sla_compliance_rate: float
+
+
+class SystemTicketTraceRowResponse(StrictResponseSchema):
+    ticket_id: str
+    created_at: datetime
+    category: str | None = None
+    queue_priority: str | None = None
+    status: str
+    routing_outcome: str
+    e2e_ms: float
+    lifecycle_seconds: float
+    department_name: str | None = None
+    assigned_agent_name: str | None = None
+    stations: list[TicketPipelineStationResponse] = Field(default_factory=list)
+
+
+class SystemPerformanceResponse(StrictResponseSchema):
+    generated_at: datetime
+    end_to_end_success_rate: float
+    pipeline_completion_rate: float
+    error_rate: float
+    rework_rate: float
+    total_tickets: int
+    completed_tickets: int
+    tickets_today: int
+    tickets_last_24h: int
+    active_in_pipeline: int
+    resolved_total: int
+    straight_through_count: int
+    human_corrected_count: int
+    escalated_review_count: int
+    failed_count: int
+    e2e_latency_ms: dict[str, float]
+    urgent_metrics: SystemUrgentMetricsResponse
+    stations: list[SystemStationMetricsResponse]
+    recent_tickets: list[SystemTicketTraceRowResponse]
 
 
 class TicketDetail(StrictResponseSchema):
@@ -181,6 +263,7 @@ class TicketDetail(StrictResponseSchema):
     route_reason: str
     assigned_agent_id: str | None = None
     assigned_agent_name: str | None = None
+    department_id: str | None = None
     summary: str
     customer_request: str
     suggested_script: str
@@ -190,9 +273,22 @@ class TicketDetail(StrictResponseSchema):
     stage_status: dict[str, str]
     stage_timing_ms: dict[str, float]
     processing_ms: float
+    callback_attempts_count: int = 0
+    last_call_id: str | None = None
+    sla_target_minutes: int | None = None
+    sla_started_at: datetime | None = None
+    sla_due_at: datetime | None = None
+    first_callback_at: datetime | None = None
+    response_time_seconds: int | None = None
+    sla_delay_seconds: int | None = None
+    sla_remaining_seconds: int | None = None
+    sla_is_overdue: bool = False
+    sla_state: str = "unscheduled"
+    resolved_at: datetime | None = None
     config_snapshot: dict[str, Any]
     ai_logs: list[AIInteractionLogResponse]
     audit_events: list[AuditEventResponse]
+    pipeline_stations: list[TicketPipelineStationResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -263,8 +359,17 @@ def _clean_skills(skills: list[str]) -> list[str]:
 class AgentResponse(StrictResponseSchema):
     id: str
     organization_id: str
+    department_id: str | None = None
+    employee_code: str | None = None
+    email: str | None = None
     name: str
+    job_title: str = ""
+    shift: str = "morning"
+    experience_level: str = "mid"
     skills: list[str]
+    tech_skills: list[str] = Field(default_factory=list)
+    soft_skills: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=lambda: ["ar"])
     capacity: int
     current_load: int
     available: bool
@@ -277,6 +382,15 @@ class AgentResponse(StrictResponseSchema):
 class AgentCreateRequest(StrictSchema):
     name: str = Field(..., min_length=2, max_length=160)
     skills: list[str] = Field(..., min_length=1)
+    department_id: str | None = None
+    employee_code: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=255)
+    job_title: str = Field(default="", max_length=160)
+    shift: str = Field(default="morning", max_length=32)
+    experience_level: str = Field(default="mid", max_length=32)
+    tech_skills: list[str] = Field(default_factory=list)
+    soft_skills: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=lambda: ["ar"])
     capacity: int = Field(default=5, ge=1, le=100)
     available: bool = True
     seed_order: int = Field(default=100, ge=1, le=10000)
@@ -298,6 +412,15 @@ class AgentCreateRequest(StrictSchema):
 class AgentUpdateRequest(StrictSchema):
     name: str | None = Field(default=None, min_length=2, max_length=160)
     skills: list[str] | None = Field(default=None, min_length=1)
+    department_id: str | None = None
+    employee_code: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=255)
+    job_title: str | None = Field(default=None, max_length=160)
+    shift: str | None = Field(default=None, max_length=32)
+    experience_level: str | None = Field(default=None, max_length=32)
+    tech_skills: list[str] | None = None
+    soft_skills: list[str] | None = None
+    languages: list[str] | None = None
     capacity: int | None = Field(default=None, ge=1, le=100)
     available: bool | None = None
     active: bool | None = None
@@ -589,3 +712,312 @@ class ModelsTelemetryResponse(StrictResponseSchema):
     cohere_asr: CohereModelTelemetry
     marbert_v2: MarbertModelTelemetry
     voicegate_orchestrator: OrchestratorModelTelemetry
+
+
+# --- Callback Calls & Post-Call Reports ---
+
+
+class CallbackDiarizedSegment(StrictResponseSchema):
+    speaker_id: str
+    role: str
+    start_s: float
+    end_s: float
+    text: str
+
+
+class CallbackReportBrief(StrictResponseSchema):
+    id: str
+    call_id: str
+    outcome: str
+    problem_category: str | None = None
+    attempt_number: int
+    call_summary: str
+    resolution_summary: str
+    next_action: str
+    learned_memory_id: str | None = None
+    created_at: datetime
+
+
+class CallbackCallResponse(StrictResponseSchema):
+    id: str
+    ticket_id: str
+    organization_id: str
+    agent_id: str | None = None
+    agent_name: str | None = None
+    recorded_by_user_id: str
+    attempt_number: int
+    file_name: str | None = None
+    format: str | None = None
+    size_bytes: int
+    duration_seconds: float
+    audio_url: str | None = None
+    outcome: str
+    processing_status: str
+    diarized_segments: list[CallbackDiarizedSegment] = Field(default_factory=list)
+    full_transcript: str = ""
+    specialist_note: str = ""
+    report: CallbackReportBrief | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
+    created_at: datetime
+
+
+class CallbackStartResponse(StrictResponseSchema):
+    call: CallbackCallResponse
+    ticket_status: str
+
+
+class CallbackFinishResponse(StrictResponseSchema):
+    call: CallbackCallResponse
+    report: CallbackReportBrief
+    ticket_status: str
+    callback_attempts_count: int
+
+
+class CallbackReportItem(StrictResponseSchema):
+    ticket_id: str
+    call_id: str
+    voicemail_id: str
+    ticket_status: str
+    outcome: str
+    problem_category: str | None = None
+    complaint_urgency: str | None = None
+    customer_state: str | None = None
+    churn_risk: str | None = None
+    queue_priority: str | None = None
+    priority_score: int | None = None
+    attempt_number: int
+    assigned_agent_id: str | None = None
+    assigned_agent_name: str | None = None
+    call_summary: str
+    resolution_summary: str
+    next_action: str
+    full_transcript: str
+    specialist_note: str
+    audio_url: str | None = None
+    voicemail_summary: str
+    learned_memory_id: str | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime
+
+
+class CallbackReportListResponse(StrictResponseSchema):
+    items: list[CallbackReportItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class SolutionMemoryItem(StrictResponseSchema):
+    id: str
+    organization_id: str
+    memory_type: str
+    complaint_category: str
+    source_ticket_id: str
+    source_call_id: str
+    linked_call_ids: list[str]
+    problem_signature: str
+    root_cause: str
+    winning_intro: str
+    diagnostic_questions: list[str]
+    resolution_steps: list[str]
+    verification_check: str
+    failed_steps: list[str]
+    failure_reason: str
+    what_to_avoid: str
+    recommended_next_step: str
+    support_count: int
+    success_count: int
+    attempts_to_resolve_avg: float
+    confidence_score: float
+    created_at: datetime
+    updated_at: datetime
+
+
+class SolutionMemoryListResponse(StrictResponseSchema):
+    items: list[SolutionMemoryItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class AgentChatMessageResponse(StrictResponseSchema):
+    id: str
+    session_id: str
+    role: str
+    message_kind: str
+    content: str
+    structured_json: dict[str, Any] | None = None
+    citations: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: datetime
+
+
+class AgentChatSessionResponse(StrictResponseSchema):
+    id: str
+    organization_id: str
+    owner_user_id: str
+    owner_agent_id: str | None = None
+    ticket_id: str | None = None
+    session_type: str
+    title: str
+    status: str
+    prewarm_status: str
+    brief: dict[str, Any] | None = None
+    unread_count: int
+    is_activated: bool = True
+    agent_persona: str = "domain_specialist"
+    last_message_at: datetime | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentChatSessionListResponse(StrictResponseSchema):
+    main_session: AgentChatSessionResponse
+    ticket_sessions: list[AgentChatSessionResponse]
+    total_ticket_sessions: int
+
+
+class AgentChatSessionDetailResponse(StrictResponseSchema):
+    session: AgentChatSessionResponse
+    messages: list[AgentChatMessageResponse]
+    ticket_trace: dict[str, Any] | None = None
+
+
+class SendChatMessageRequest(StrictSchema):
+    content: str = Field(..., min_length=1, max_length=4000)
+    images: list[str] = Field(default_factory=list, max_length=2)
+
+
+class SendChatMessageResponse(StrictResponseSchema):
+    session: AgentChatSessionResponse
+    user_message: AgentChatMessageResponse
+    assistant_message: AgentChatMessageResponse
+
+
+class TicketE2ETraceResponse(StrictResponseSchema):
+    trace: dict[str, Any]
+
+
+class AssistantNotificationResponse(StrictResponseSchema):
+    id: str
+    organization_id: str
+    target_user_id: str
+    session_id: str | None = None
+    ticket_id: str | None = None
+    call_id: str | None = None
+    category: str
+    severity: str
+    title: str
+    body: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    is_read: bool
+    read_at: datetime | None = None
+    created_at: datetime
+
+
+class AssistantNotificationListResponse(StrictResponseSchema):
+    items: list[AssistantNotificationResponse]
+    unread_count: int
+    total: int
+
+
+class ObserverSweepResponse(StrictResponseSchema):
+    emitted_count: int
+    notifications: list[AssistantNotificationResponse]
+
+
+class EmployeeTicketSlaItem(StrictResponseSchema):
+    ticket_id: str
+    status: str
+    complaint_category: str | None = None
+    queue_priority: str | None = None
+    priority_score: int | None = None
+    callback_attempts_count: int = 0
+    sla_target_minutes: int | None = None
+    sla_remaining_seconds: int | None = None
+    sla_is_overdue: bool = False
+    sla_state: str = "unscheduled"
+    response_time_seconds: int | None = None
+    created_at: str | None = None
+
+
+class EmployeePerformanceResponse(StrictResponseSchema):
+    agent_id: str
+    employee_code: str | None = None
+    name: str
+    email: str | None = None
+    job_title: str = ""
+    department_id: str | None = None
+    department_slug: str | None = None
+    department_name_en: str | None = None
+    department_name_ar: str | None = None
+    shift: str = "morning"
+    experience_level: str = "mid"
+    tech_skills: list[str] = Field(default_factory=list)
+    soft_skills: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=lambda: ["ar"])
+    available: bool
+    active: bool
+    current_load: int
+    capacity: int
+    assigned_today: int
+    assigned_total: int
+    resolved_today: int
+    resolved_total: int
+    open_unresolved: int
+    follow_up_count: int
+    avg_attempts_to_resolve: float | None = None
+    fcr_rate: float | None = None
+    avg_response_seconds: int | None = None
+    overdue_tickets_count: int
+    overdue_open_count: int
+    avg_delay_seconds: int
+    sla_compliance_rate: float
+    delay_rate: float
+    performance_score: float | None = None
+    rating_grade: str
+    ticket_sla_breakdown: list[EmployeeTicketSlaItem] = Field(default_factory=list)
+
+
+class DepartmentSummaryResponse(StrictResponseSchema):
+    department_id: str
+    slug: str
+    name_en: str
+    name_ar: str
+    description: str
+    is_technical: bool
+    categories: list[str] = Field(default_factory=list)
+    supervisor_name: str | None = None
+    supervisor_email: str | None = None
+    employee_count: int
+    active_employee_count: int
+    total_tickets: int
+    open_tickets: int
+    urgent_open: int
+    overdue_count: int
+    assigned_today: int
+    resolved_today: int
+    follow_up_count: int
+    avg_response_seconds: int | None = None
+    sla_compliance_rate: float
+    delay_rate: float
+    avg_performance_score: float | None = None
+    performance_score: int = 0
+    employees: list[EmployeePerformanceResponse] = Field(default_factory=list)
+
+
+class WorkforceOverviewResponse(StrictResponseSchema):
+    scope: str
+    generated_at: str
+    department_count: int
+    employee_count: int
+    total_open_tickets: int
+    total_overdue_open: int
+    total_assigned_today: int
+    total_resolved_today: int
+    departments: list[DepartmentSummaryResponse] = Field(default_factory=list)
+    top_performers: list[EmployeePerformanceResponse] = Field(default_factory=list)
+    needs_attention: list[EmployeePerformanceResponse] = Field(default_factory=list)
+
+

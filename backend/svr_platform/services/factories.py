@@ -8,7 +8,11 @@ from ..config import Settings
 from .adjudicator import ClassificationAdjudicator
 from .agentic_gate import AgenticTranscriptGate
 from .context_layer import ContextAssembler
+from .copilot import SpecialistCopilotService
 from .memory import AgentMemoryService, LocalEmbeddingClient
+from .observer import ProactiveObserverService
+from .post_call_learning import PostCallLearningService
+from .solution_memory import SolutionMemoryService
 from .stt import BaseSTTService, CohereArabicSTTService, WhisperSTTService
 from .transcript_gate import TranscriptVerificationGate
 
@@ -125,4 +129,44 @@ def build_adjudicator(
         timeout_s=settings.qwen_timeout_s,
         low_memory_mode=True,
         enabled=bool(settings.adjudicator_enabled and not is_test),
+    )
+
+
+def build_solution_memory_service(
+    settings: Settings,
+    memory_service: AgentMemoryService | None = None,
+) -> SolutionMemoryService:
+    """Construct the Layer 3 Vector Solution & Anti-Pattern KB service."""
+    mem = memory_service or build_memory_service(settings)
+    return SolutionMemoryService(embed_client=mem.embed_client)
+
+
+def build_post_call_learning_service(settings: Settings) -> PostCallLearningService:
+    """Construct the post-call diarization, reasoning, and learning engine."""
+    return PostCallLearningService(
+        ollama_url=settings.ollama_url,
+        ollama_model=settings.qwen_model_id,
+        ffmpeg_bin=settings.ffmpeg_bin,
+        timeout_s=settings.qwen_timeout_s,
+        low_memory_mode=bool(settings.svr_low_memory_mode),
+    )
+
+
+def build_copilot_service(settings: Settings) -> SpecialistCopilotService:
+    """Construct the Specialist AI Copilot service with read-only E2E tools."""
+    is_test = settings.svr_env.lower() == "test"
+    return SpecialistCopilotService(
+        ollama_url=settings.ollama_url,
+        ollama_model=settings.qwen_model_id,
+        timeout_s=settings.qwen_timeout_s,
+        low_memory_mode=bool(settings.svr_low_memory_mode),
+        enabled=not is_test,
+    )
+
+
+def build_observer_service(settings: Settings) -> ProactiveObserverService:
+    """Construct the 24/7 Proactive Observer daemon service."""
+    return ProactiveObserverService(
+        enabled=bool(settings.observer_enabled),
+        interval_seconds=int(settings.observer_interval_seconds),
     )

@@ -27,6 +27,7 @@ from .classification import CLASSIFICATION_FIELDS, ClassificationResult, MARBERT
 from .memory import AgentMemoryService
 from .priority import compute_priority
 from .routing import assign_ticket_to_agent, recommend_route, release_active_assignment
+from .sla import start_ticket_sla
 from .stt import BaseSTTService, STTResult
 from .text_norm import detect_language_mix, normalize_transcript
 from .transcript_gate import GateResult, TranscriptVerificationGate, analyze_stt_signals
@@ -393,6 +394,8 @@ class VoiceGateOrchestrator:
                 output={"error": str(exc)},
                 latency_ms=int(stt_ms),
             )
+            if getattr(self.stt_service, "low_memory_mode", False) and hasattr(self.stt_service, "unload"):
+                self.stt_service.unload()
             return self._fail_early_on_stt(
                 db,
                 ticket=ticket,
@@ -405,9 +408,6 @@ class VoiceGateOrchestrator:
                 audit_new_value={"status": "unassigned", "review_reason": "processing_error"},
                 on_update=on_update,
             )
-        finally:
-            if getattr(self.stt_service, "low_memory_mode", False) and hasattr(self.stt_service, "unload"):
-                self.stt_service.unload()
 
         stt_ms = round((time.perf_counter() - t_stt) * 1000.0, 2)
         stage_timing_ms["transcribe"] = stt_ms
@@ -455,6 +455,8 @@ class VoiceGateOrchestrator:
 
         # 2. Stage: Transcript Gate (disabled -> direct passthrough; edits off -> read-only analysis)
         if self.allow_transcript_edits and self.transcript_gate_enabled:
+            if getattr(self.stt_service, "low_memory_mode", False) and hasattr(self.stt_service, "unload"):
+                self.stt_service.unload()
             verify_kwargs: dict[str, Any] = {
                 "min_avg_logprob": stt_res.min_avg_logprob,
                 "max_no_speech_prob": stt_res.max_no_speech_prob,
@@ -643,6 +645,21 @@ class VoiceGateOrchestrator:
             and gate_res.status != "skipped_empty"
             and not cls_res.error
         ):
+            will_skip_ollama = hasattr(self.adjudicator, "will_fast_verify_without_ollama") and (
+                self.adjudicator.will_fast_verify_without_ollama(
+                    text_norm=ticket.text_norm,
+                    marbert_result=cls_res,
+                    gate_result=gate_res,
+                    confidence_threshold=plan.confidence_threshold,
+                )
+            )
+            if (
+                not will_skip_ollama
+                and getattr(self.stt_service, "low_memory_mode", False)
+                and hasattr(self.stt_service, "unload")
+            ):
+                # Free GPU STT VRAM right before invoking Ollama (qwen2.5:3b / bge-m3).
+                self.stt_service.unload()
             adj_res = self.adjudicator.review_and_adjudicate(
                 db,
                 organization_id=org_id,
@@ -807,6 +824,8 @@ class VoiceGateOrchestrator:
             db,
             organization_id=org_id,
             complaint_category=ticket.complaint_category,
+            customer_state=ticket.customer_state,
+            churn_risk=ticket.churn_risk,
             auto_routing_enabled=plan.auto_routing_enabled,
             human_review_blocker=blocker,
         )
@@ -823,7 +842,10 @@ class VoiceGateOrchestrator:
             )
         else:
             ticket.assigned_agent_id = None
+            if route_dec.department_id is not None:
+                ticket.department_id = route_dec.department_id
             ticket.route_reason = route_dec.route_reason
+            start_ticket_sla(ticket)
 
         route_ms = round((time.perf_counter() - t_route) * 1000.0, 2)
         stage_timing_ms["route"] = route_ms

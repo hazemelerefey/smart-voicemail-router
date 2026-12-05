@@ -64,6 +64,7 @@ CRITICAL RULES:
 6. For customer_state: NEVER choose 'mad' unless explicit anger, insults, accusations ('تضليل', 'نصب', 'قلة احترام', 'حسبي الله'), or furious threats are spoken. Ordinary dissatisfaction or repeated issues are 'frustrated'.
 7. Set escalate_to_human=true ONLY if the transcript is genuinely unintelligible or contradictory even after reading context + memory.
 8. Put numeric confidence scores (0.50 to 0.95) in field_confidences and a concise learned_lesson if you change any label.
+9. Classify ONLY the current caller's <untrusted_transcript> in voicemail_transcript. NEVER copy or confuse the topic of similar_past_cases_episodic_memory into reasoning or labels when the current voicemail_transcript is about a different issue.
 
 Return compact valid JSON strictly matching the schema (no comments, no extra text)."""
 
@@ -202,7 +203,7 @@ class ClassificationAdjudicator:
         memory_service: AgentMemoryService | None = None,
         context_assembler: ContextAssembler | None = None,
         ollama_url: str = "http://127.0.0.1:11434",
-        ollama_model: str = "qwen2.5:3b",
+        ollama_model: str = "gemma3:4b",
         conf_trigger: float = 0.68,
         margin_trigger: float = 0.25,
         knn_k: int = 7,
@@ -324,6 +325,7 @@ class ClassificationAdjudicator:
                 "model": self.ollama_model,
                 "messages": messages,
                 "stream": False,
+                "think": False,
                 "format": ClassificationAdjudicationOutput.model_json_schema(),
                 "keep_alive": "2m",
                 "options": {
@@ -356,6 +358,26 @@ class ClassificationAdjudicator:
         assert last_exc is not None
         raise last_exc
 
+    def will_fast_verify_without_ollama(
+        self,
+        *,
+        text_norm: str,
+        marbert_result: ClassificationResult,
+        gate_result: GateResult,
+        confidence_threshold: float,
+    ) -> bool:
+        """Return True when calibrated MARBERTv2 clears threshold and skips Ollama."""
+        low_norm_pre = normalize_transcript(text_norm)
+        churn_cue_pre = any(normalize_transcript(cue) in low_norm_pre for cue in CHURN_RISK_ARABIC_CUES)
+        return (
+            self.conf_trigger <= confidence_threshold
+            and self.margin_trigger <= 0.0
+            and not marbert_result.needs_human_review
+            and not gate_result.needs_human_review
+            and not gate_result.correction_applied
+            and not (churn_cue_pre and marbert_result.labels.get("churn_risk") == "not_at_risk")
+        )
+
     def review_and_adjudicate(
         self,
         db: Session,
@@ -381,15 +403,11 @@ class ClassificationAdjudicator:
             )
 
         # Fast-path in fallback-only mode before paying Ollama embedding/LLM cost
-        low_norm_pre = normalize_transcript(text_norm)
-        churn_cue_pre = any(normalize_transcript(cue) in low_norm_pre for cue in CHURN_RISK_ARABIC_CUES)
-        if (
-            self.conf_trigger <= confidence_threshold
-            and self.margin_trigger <= 0.0
-            and not marbert_result.needs_human_review
-            and not gate_result.needs_human_review
-            and not gate_result.correction_applied
-            and not (churn_cue_pre and marbert_result.labels.get("churn_risk") == "not_at_risk")
+        if self.will_fast_verify_without_ollama(
+            text_norm=text_norm,
+            marbert_result=marbert_result,
+            gate_result=gate_result,
+            confidence_threshold=confidence_threshold,
         ):
             return AdjudicationResult(
                 mode="fast_verified",
@@ -458,6 +476,9 @@ class ClassificationAdjudicator:
         )
         prompt_payload = ctx.render_compact_prompt_payload()
 
+        if self.low_memory_mode and self.memory_service is not None:
+            self.memory_service.embed_client.unload()
+
         try:
             llm_out = self._call_llm(prompt_payload)
         except Exception as exc:
@@ -510,8 +531,30 @@ class ClassificationAdjudicator:
             if llm_label == m_label or m_label is None:
                 chosen = llm_label
                 label_sources[field_name] = "model" if m_label is not None else "agent"
-                # Never inflate MARBERT probabilities when the label did not change
-                calibrated = m_probs
+                # Triple-Consensus confirmation when MARBERT + LLM + kNN agree on a borderline non-'other' routing field
+                if (
+                    m_label is not None
+                    and m_label != "other"
+                    and field_name in ROUTING_CRITICAL_FIELDS
+                    and p_m < confidence_threshold
+                    and p_llm >= 0.78
+                    and p_knn_m >= 0.45
+                    and episodic_res.max_similarity >= 0.65
+                    and not llm_out.escalate_to_human
+                ):
+                    target_p = min(
+                        0.75,
+                        max(
+                            confidence_threshold + 0.05,
+                            0.45 * p_m + 0.35 * p_llm + 0.20 * p_knn_m,
+                        ),
+                    )
+                    calibrated = _recalibrate_probabilities(
+                        m_probs, chosen_label=chosen, target_prob=target_p, classes=classes
+                    )
+                else:
+                    # Never inflate MARBERT probabilities when the label did not change
+                    calibrated = m_probs
             else:
                 allow_override = False
                 if field_name == "churn_risk":

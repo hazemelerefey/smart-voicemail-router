@@ -69,7 +69,9 @@ from ..models import (
     AIInteractionLog,
     Agent,
     AuditEvent,
+    Department,
     EvalRun,
+    Organization,
     ScriptTemplate,
     SkillMapping,
     SystemSetting,
@@ -93,11 +95,19 @@ from ..services.brief import build_callback_brief
 from ..services.classification import CLASSIFICATION_FIELDS, MARBERTv2ClassifierService
 from ..services.factories import (
     build_adjudicator,
+    build_copilot_service,
     build_memory_service,
+    build_observer_service,
+    build_post_call_learning_service,
+    build_solution_memory_service,
     build_stt_service,
     build_transcript_gate,
 )
+from ..services.copilot import SpecialistCopilotService
 from ..services.memory import AgentMemoryService
+from ..services.observer import ProactiveObserverService
+from ..services.post_call_learning import PostCallLearningService
+from ..services.solution_memory import SolutionMemoryService
 from ..services.intake import (
     MAX_BYTES,
     IntakeValidationError,
@@ -111,6 +121,11 @@ from ..services.routing import (
     recommend_route,
     release_active_assignment,
 )
+from ..services.system_performance import (
+    build_ticket_pipeline_stations,
+    compute_system_performance,
+)
+from ..services.sla import compute_live_sla_snapshot, record_first_callback_response, start_ticket_sla
 from ..services.stt import BaseSTTService
 from ..services.text_norm import normalize_transcript
 from ..services.agentic_gate import AgenticTranscriptGate
@@ -155,6 +170,7 @@ from .schemas import (
     SkillMappingItem,
     SkillMappingListResponse,
     SkillMappingUpdateRequest,
+    SystemPerformanceResponse,
     TicketDetail,
     TicketListResponse,
     TicketSummary,
@@ -323,6 +339,7 @@ def _build_ticket_summary(
 ) -> TicketSummary:
     vm = vm_map.get(ticket.voicemail_id)
     agent = agent_map.get(ticket.assigned_agent_id) if ticket.assigned_agent_id else None
+    sla = compute_live_sla_snapshot(ticket)
     return TicketSummary(
         id=ticket.id,
         voicemail_id=ticket.voicemail_id,
@@ -342,12 +359,17 @@ def _build_ticket_summary(
         queue_priority=ticket.queue_priority,
         assigned_agent_id=ticket.assigned_agent_id,
         assigned_agent_name=agent.name if agent else None,
+        department_id=ticket.department_id,
         route_reason=ticket.route_reason,
         needs_human_review=ticket.needs_human_review,
         review_reason=ticket.review_reason,
         language_mix=ticket.language_mix,
         stage_status=dict(ticket.stage_status or {}),
         processing_ms=ticket.processing_ms,
+        callback_attempts_count=int(getattr(ticket, "callback_attempts_count", 0) or 0),
+        last_call_id=getattr(ticket, "last_call_id", None),
+        **sla,
+        resolved_at=getattr(ticket, "resolved_at", None),
         created_at=ticket.created_at,
         updated_at=ticket.updated_at,
     )
@@ -377,6 +399,7 @@ def _build_ticket_detail(db: Session, ticket: Ticket) -> TicketDetail:
         .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
     ).all()
 
+    dept = db.get(Department, ticket.department_id) if ticket.department_id else None
     return TicketDetail(
         id=ticket.id,
         voicemail_id=ticket.voicemail_id,
@@ -411,6 +434,7 @@ def _build_ticket_detail(db: Session, ticket: Ticket) -> TicketDetail:
         route_reason=ticket.route_reason,
         assigned_agent_id=ticket.assigned_agent_id,
         assigned_agent_name=agent.name if agent else None,
+        department_id=ticket.department_id,
         summary=ticket.summary,
         customer_request=ticket.customer_request,
         suggested_script=ticket.suggested_script,
@@ -420,9 +444,19 @@ def _build_ticket_detail(db: Session, ticket: Ticket) -> TicketDetail:
         stage_status=dict(ticket.stage_status or {}),
         stage_timing_ms=dict(ticket.stage_timing_ms or {}),
         processing_ms=ticket.processing_ms,
+        callback_attempts_count=int(getattr(ticket, "callback_attempts_count", 0) or 0),
+        last_call_id=getattr(ticket, "last_call_id", None),
+        **compute_live_sla_snapshot(ticket),
+        resolved_at=getattr(ticket, "resolved_at", None),
         config_snapshot=dict(ticket.config_snapshot or {}),
         ai_logs=[AIInteractionLogResponse.model_validate(x) for x in ai_logs],
         audit_events=[AuditEventResponse.model_validate(x) for x in audit_events],
+        pipeline_stations=build_ticket_pipeline_stations(
+            ticket=ticket,
+            ai_logs=ai_logs,
+            department_name=dept.name_en if dept else None,
+            agent_name=agent.name if agent else None,
+        ),
         created_at=ticket.created_at,
         updated_at=ticket.updated_at,
     )
@@ -435,12 +469,29 @@ def _get_ticket_in_org(db: Session, ticket_id: str, organization_id: str) -> Tic
     return ticket
 
 
+def _assert_ticket_access(ctx: AuthContext, ticket: Ticket) -> None:
+    """Enforce agent own-ticket RBAC and department-scoped supervisor RBAC."""
+    if ctx.role == UserRole.AGENT:
+        if not ctx.user.linked_agent_id or ticket.assigned_agent_id != ctx.user.linked_agent_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Agents may only access tickets assigned to them.",
+            )
+    elif ctx.role == UserRole.SUPERVISOR and ctx.user.department_id is not None:
+        if ticket.department_id != ctx.user.department_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Department supervisors may only access tickets within their department.",
+            )
+
+
 def _build_ws_snapshot(
     db: Session,
     *,
     organization_id: str,
     role: UserRole,
     linked_agent_id: str | None,
+    department_id: str | None = None,
 ) -> dict[str, Any]:
     stmt = select(Ticket).where(Ticket.organization_id == organization_id)
     if role == UserRole.AGENT:
@@ -454,6 +505,14 @@ def _build_ws_snapshot(
                     .limit(20)
                 ).all()
             )
+    elif role == UserRole.SUPERVISOR and department_id:
+        tickets = list(
+            db.scalars(
+                stmt.where(Ticket.department_id == department_id)
+                .order_by(nullslast(Ticket.priority_score.desc()), Ticket.created_at.desc())
+                .limit(20)
+            ).all()
+        )
     else:
         tickets = list(
             db.scalars(
@@ -487,6 +546,9 @@ def _build_ws_snapshot(
         else:
             count_stmt = None
             review_stmt = None
+    elif role == UserRole.SUPERVISOR and department_id:
+        count_stmt = count_stmt.where(Ticket.department_id == department_id)
+        review_stmt = review_stmt.where(Ticket.department_id == department_id)
 
     total_count = int(db.scalar(count_stmt) or 0) if count_stmt is not None else 0
     review_count = int(db.scalar(review_stmt) or 0) if review_stmt is not None else 0
@@ -542,6 +604,23 @@ def _run_pipeline_bg(app: FastAPI, ticket_id: str) -> None:
                 prom["voicegate_runs"].labels(status=str(tv.get("status", "unknown")), fast_path=fast_flag).inc()
             if ticket.needs_human_review:
                 prom["human_review_tickets"].labels(reason=ticket.review_reason or "unspecified").inc()
+            copilot: SpecialistCopilotService | None = getattr(app.state, "copilot", None)
+            if (
+                copilot is not None
+                and ticket.status == TicketStatus.READY.value
+                and ticket.assigned_agent_id
+            ):
+                try:
+                    copilot.prewarm_ticket_session(
+                        db,
+                        ticket_id=ticket.id,
+                        memory_service=memory_service,
+                        solution_memory=getattr(app.state, "solution_memory", None),
+                        reason="ticket_ready",
+                        on_update=lambda evt: queue_hub.broadcast_threadsafe(evt["organization_id"], evt),
+                    )
+                except Exception as exc:
+                    logger.warning("Background copilot prewarm skipped for %s: %s", ticket.id, exc)
         except Exception:
             logger.exception("Unhandled pipeline failure for ticket %s", ticket_id)
             prom["pipeline_runs"].labels(status="failed").inc()
@@ -641,6 +720,10 @@ def create_app(
     classifier_service: MARBERTv2ClassifierService | None = None,
     memory_service: AgentMemoryService | None = None,
     adjudicator: ClassificationAdjudicator | None = None,
+    solution_memory: SolutionMemoryService | None = None,
+    post_call_learner: PostCallLearningService | None = None,
+    copilot: SpecialistCopilotService | None = None,
+    observer: ProactiveObserverService | None = None,
 ) -> FastAPI:
     """Create and configure the production SVR FastAPI application."""
     resolved_settings = settings or get_settings()
@@ -654,6 +737,14 @@ def create_app(
     resolved_gate = transcript_gate or build_transcript_gate(resolved_settings)
     resolved_memory = memory_service or build_memory_service(resolved_settings)
     resolved_adjudicator = adjudicator or build_adjudicator(resolved_settings, resolved_memory)
+    resolved_solution_memory = solution_memory or build_solution_memory_service(
+        resolved_settings, resolved_memory
+    )
+    resolved_post_call_learner = post_call_learner or build_post_call_learning_service(
+        resolved_settings
+    )
+    resolved_copilot = copilot or build_copilot_service(resolved_settings)
+    resolved_observer = observer or build_observer_service(resolved_settings)
     resolved_classifier = classifier_service or MARBERTv2ClassifierService(
         models_dir=resolved_settings.svr_models_dir,
         repo_root=resolved_settings.repo_root,
@@ -683,6 +774,7 @@ def create_app(
                     logger.warning("Optional train memory seeding skipped: %s", exc)
         application.state.queue_hub.set_loop(asyncio.get_running_loop())
         pubsub_task = None
+        observer_task = None
         if application.state.settings.redis_url:
             pubsub_task = asyncio.create_task(
                 _redis_events_listener(
@@ -691,9 +783,42 @@ def create_app(
                     application.state.queue_hub,
                 )
             )
+        elif (
+            application.state.observer.enabled
+            and application.state.settings.svr_env.lower() != "test"
+        ):
+            async def _observer_loop() -> None:
+                obs: ProactiveObserverService = application.state.observer
+                cop: SpecialistCopilotService = application.state.copilot
+                hub: QueueHub = application.state.queue_hub
+                while True:
+                    try:
+                        with application.state.db_manager.session_factory() as loop_db:
+                            for org_row in loop_db.scalars(select(Organization)).all():
+                                obs.run_sweep(
+                                    loop_db,
+                                    organization_id=org_row.id,
+                                    copilot=cop,
+                                    on_update=lambda evt: hub.broadcast_threadsafe(
+                                        evt["organization_id"], evt
+                                    ),
+                                )
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.warning("In-process observer sweep skipped: %s", exc)
+                    await asyncio.sleep(obs.interval_seconds)
+
+            observer_task = asyncio.create_task(_observer_loop())
         try:
             yield
         finally:
+            if observer_task is not None:
+                observer_task.cancel()
+                try:
+                    await observer_task
+                except asyncio.CancelledError:
+                    logger.debug("In-process observer loop stopped.")
             if pubsub_task is not None:
                 pubsub_task.cancel()
                 try:
@@ -724,6 +849,10 @@ def create_app(
     application.state.classifier_service = resolved_classifier
     application.state.memory_service = resolved_memory
     application.state.adjudicator = resolved_adjudicator
+    application.state.solution_memory = resolved_solution_memory
+    application.state.post_call_learner = resolved_post_call_learner
+    application.state.copilot = resolved_copilot
+    application.state.observer = resolved_observer
     application.state.prom_registry = prom_registry
     application.state.prom_metrics = prom_metrics
 
@@ -1063,18 +1192,21 @@ def create_app(
         if vm is None or vm.organization_id != ctx.organization_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Voicemail not found.")
 
-        if ctx.role == UserRole.AGENT:
+        if ctx.role in (UserRole.AGENT, UserRole.SUPERVISOR):
             ticket = db.scalar(
                 select(Ticket).where(
                     Ticket.organization_id == ctx.organization_id,
                     Ticket.voicemail_id == vm.id,
                 )
             )
-            if ticket is None or not ctx.user.linked_agent_id or ticket.assigned_agent_id != ctx.user.linked_agent_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Agents may only access audio for tickets assigned to them.",
-                )
+            if ctx.role == UserRole.AGENT:
+                if ticket is None or not ctx.user.linked_agent_id or ticket.assigned_agent_id != ctx.user.linked_agent_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Agents may only access audio for tickets assigned to them.",
+                    )
+            elif ctx.user.department_id is not None and ticket is not None:
+                _assert_ticket_access(ctx, ticket)
 
         audio_path = Path(vm.file_path)
         if not audio_path.is_file():
@@ -1112,6 +1244,7 @@ def create_app(
         category: str | None = Query(default=None),
         ticket_status: str | None = Query(default=None, alias="status"),
         assigned_agent_id: str | None = Query(default=None),
+        department_id: str | None = Query(default=None),
         needs_human_review: bool | None = Query(default=None),
         review_reason: str | None = Query(default=None),
         q: str | None = Query(default=None, max_length=200),
@@ -1120,7 +1253,7 @@ def create_app(
     ) -> TicketListResponse:
         effective_offset = _decode_cursor(cursor) if cursor else offset
 
-        # Base scope: organization + strict agent RBAC scoping (FR17, FR23, FR24)
+        # Base scope: organization + strict agent/department-supervisor RBAC scoping
         base_filters = [Ticket.organization_id == ctx.organization_id]
         if ctx.role == UserRole.AGENT:
             if not ctx.user.linked_agent_id:
@@ -1135,6 +1268,8 @@ def create_app(
                     human_review_count=0,
                 )
             base_filters.append(Ticket.assigned_agent_id == ctx.user.linked_agent_id)
+        elif ctx.role == UserRole.SUPERVISOR and ctx.user.department_id is not None:
+            base_filters.append(Ticket.department_id == ctx.user.department_id)
 
         # Compute unscoped (within role/org) KPI counts for dashboard header
         bucket_rows = db.execute(
@@ -1187,6 +1322,8 @@ def create_app(
                 filters.append(Ticket.assigned_agent_id.is_(None))
             else:
                 filters.append(Ticket.assigned_agent_id == assigned_agent_id)
+        if department_id and ctx.role == UserRole.ADMIN:
+            filters.append(Ticket.department_id == department_id)
         if needs_human_review is not None:
             filters.append(Ticket.needs_human_review.is_(needs_human_review))
         if review_reason:
@@ -1252,12 +1389,7 @@ def create_app(
         db: Session = Depends(get_db_from_app),
     ) -> TicketDetail:
         ticket = _get_ticket_in_org(db, ticket_id, ctx.organization_id)
-        if ctx.role == UserRole.AGENT:
-            if not ctx.user.linked_agent_id or ticket.assigned_agent_id != ctx.user.linked_agent_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Agents may only view tickets assigned to them.",
-                )
+        _assert_ticket_access(ctx, ticket)
         return _build_ticket_detail(db, ticket)
 
     @application.post(
@@ -1274,6 +1406,7 @@ def create_app(
     ) -> CorrectionPreviewResponse:
         """Compute recomputed priority, route, and brief without mutating DB (WF2 step 4)."""
         ticket = _get_ticket_in_org(db, ticket_id, ctx.organization_id)
+        _assert_ticket_access(ctx, ticket)
 
         proposed = {
             "complaint_category": body.complaint_category.value if body.complaint_category else ticket.complaint_category,
@@ -1294,6 +1427,8 @@ def create_app(
             db,
             organization_id=ctx.organization_id,
             complaint_category=proposed["complaint_category"],
+            customer_state=proposed["customer_state"],
+            churn_risk=proposed["churn_risk"],
             auto_routing_enabled=auto_routing,
             human_review_blocker=blocker,
         )
@@ -1339,6 +1474,7 @@ def create_app(
     ) -> TicketDetail:
         """Apply supervisor label correction, mark human provenance (S4), recompute priority/brief/route."""
         ticket = _get_ticket_in_org(db, ticket_id, ctx.organization_id)
+        _assert_ticket_access(ctx, ticket)
         previous_agent_id = ticket.assigned_agent_id
 
         old_snapshot = {
@@ -1400,6 +1536,8 @@ def create_app(
                 db,
                 organization_id=ctx.organization_id,
                 complaint_category=ticket.complaint_category,
+                customer_state=ticket.customer_state,
+                churn_risk=ticket.churn_risk,
                 auto_routing_enabled=auto_routing,
                 human_review_blocker=blocker,
             )
@@ -1418,7 +1556,10 @@ def create_app(
             else:
                 release_active_assignment(db, ticket, final_status="released")
                 ticket.assigned_agent_id = None
+                if route_dec.department_id is not None:
+                    ticket.department_id = route_dec.department_id
                 ticket.route_reason = route_dec.route_reason
+                start_ticket_sla(ticket)
                 if ticket.status == TicketStatus.READY.value:
                     ticket.status = TicketStatus.UNASSIGNED.value
                     if vm is not None:
@@ -1495,6 +1636,7 @@ def create_app(
                 "queue_priority": ticket.queue_priority,
                 "assigned_agent_id": ticket.assigned_agent_id,
                 "previous_agent_id": previous_agent_id,
+                "department_id": ticket.department_id,
                 "needs_human_review": ticket.needs_human_review,
                 "review_reason": ticket.review_reason,
             },
@@ -1515,6 +1657,7 @@ def create_app(
         db: Session = Depends(get_db_from_app),
     ) -> TicketDetail:
         ticket = _get_ticket_in_org(db, ticket_id, ctx.organization_id)
+        _assert_ticket_access(ctx, ticket)
         previous_agent_id = ticket.assigned_agent_id
         vm = db.get(Voicemail, ticket.voicemail_id)
 
@@ -1534,11 +1677,25 @@ def create_app(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Agents may only update status to in_progress or resolved on their own tickets.",
                 )
-            if body.status not in (TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED):
+            if body.status not in (
+                TicketStatus.IN_PROGRESS,
+                TicketStatus.FOLLOW_UP,
+                TicketStatus.RESOLVED,
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Agents may only transition own tickets to in_progress or resolved.",
+                    detail="Agents may only transition own tickets to in_progress, follow_up, or resolved.",
                 )
+
+        if ctx.role in (UserRole.ADMIN, UserRole.SUPERVISOR) and body.status in (
+            TicketStatus.IN_PROGRESS,
+            TicketStatus.FOLLOW_UP,
+            TicketStatus.RESOLVED,
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Managers cannot handle or resolve callbacks directly. Assign the case to a specialist instead.",
+            )
 
         old_value = {
             "status": ticket.status,
@@ -1570,6 +1727,17 @@ def create_app(
                     vm.status = TicketStatus.UNASSIGNED.value
             action = "reassigned"
         elif body.assigned_agent_id is not None:
+            if ctx.role == UserRole.SUPERVISOR and ctx.user.department_id is not None:
+                target_agent = db.get(Agent, body.assigned_agent_id)
+                if (
+                    target_agent is None
+                    or target_agent.organization_id != ctx.organization_id
+                    or target_agent.department_id != ctx.user.department_id
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Department supervisors may only assign tickets to specialists in their own department.",
+                    )
             reason_suffix = f": {body.note}" if body.note else "."
             try:
                 assign_ticket_to_agent(
@@ -1597,8 +1765,16 @@ def create_app(
             action = "reassigned"
 
         if body.status is not None and body.status.value != ticket.status:
+            if body.status in (
+                TicketStatus.IN_PROGRESS,
+                TicketStatus.FOLLOW_UP,
+                TicketStatus.RESOLVED,
+            ):
+                record_first_callback_response(ticket)
             if body.status in (TicketStatus.RESOLVED, TicketStatus.CLOSED):
                 release_active_assignment(db, ticket, final_status="completed")
+                if body.status == TicketStatus.RESOLVED and ticket.resolved_at is None:
+                    ticket.resolved_at = utcnow()
                 if body.needs_human_review is None:
                     ticket.needs_human_review = False
                     ticket.review_reason = None
@@ -1654,10 +1830,23 @@ def create_app(
                 "queue_priority": ticket.queue_priority,
                 "assigned_agent_id": ticket.assigned_agent_id,
                 "previous_agent_id": previous_agent_id,
+                "department_id": ticket.department_id,
                 "needs_human_review": ticket.needs_human_review,
                 "review_reason": ticket.review_reason,
             },
         )
+        copilot_svc: SpecialistCopilotService | None = getattr(request.app.state, "copilot", None)
+        if copilot_svc is not None:
+            if body.status == TicketStatus.RESOLVED:
+                copilot_svc.complete_ticket_session_with_farewell(
+                    db,
+                    ticket_id=ticket.id,
+                    attempt_number=max(1, int(ticket.callback_attempts_count or 1)),
+                    on_update=lambda evt: queue_hub.broadcast_threadsafe(ctx.organization_id, evt),
+                )
+            elif action == "reassigned" and ticket.assigned_agent_id:
+                copilot_svc.ensure_ticket_session(db, ticket=ticket)
+                db.commit()
         return _build_ticket_detail(db, ticket)
 
     # ------------------------------------------------------------------
@@ -1666,14 +1855,16 @@ def create_app(
 
     @application.get("/api/agents", response_model=list[AgentResponse], tags=["Agents"])
     def list_agents(
+        department_id: str | None = Query(default=None),
         ctx: AuthContext = Depends(require_roles(UserRole.ADMIN, UserRole.SUPERVISOR)),
         db: Session = Depends(get_db_from_app),
     ) -> list[AgentResponse]:
-        agents = db.scalars(
-            select(Agent)
-            .where(Agent.organization_id == ctx.organization_id)
-            .order_by(Agent.seed_order.asc(), Agent.created_at.asc())
-        ).all()
+        stmt = select(Agent).where(Agent.organization_id == ctx.organization_id)
+        if ctx.role == UserRole.SUPERVISOR and ctx.user.department_id is not None:
+            stmt = stmt.where(Agent.department_id == ctx.user.department_id)
+        elif department_id and ctx.role == UserRole.ADMIN:
+            stmt = stmt.where(Agent.department_id == department_id)
+        agents = db.scalars(stmt.order_by(Agent.seed_order.asc(), Agent.created_at.asc())).all()
         return [AgentResponse.model_validate(a) for a in agents]
 
     @application.post(
@@ -1690,8 +1881,17 @@ def create_app(
     ) -> AgentResponse:
         agent = Agent(
             organization_id=ctx.organization_id,
+            department_id=body.department_id,
+            employee_code=body.employee_code,
+            email=body.email,
             name=body.name,
+            job_title=body.job_title,
+            shift=body.shift,
+            experience_level=body.experience_level,
             skills=body.skills,
+            tech_skills=body.tech_skills,
+            soft_skills=body.soft_skills,
+            languages=body.languages,
             capacity=body.capacity,
             current_load=0,
             available=body.available,
@@ -1746,8 +1946,26 @@ def create_app(
         }
         if body.name is not None:
             agent.name = body.name
+        if body.department_id is not None:
+            agent.department_id = body.department_id
+        if body.employee_code is not None:
+            agent.employee_code = body.employee_code
+        if body.email is not None:
+            agent.email = body.email
+        if body.job_title is not None:
+            agent.job_title = body.job_title
+        if body.shift is not None:
+            agent.shift = body.shift
+        if body.experience_level is not None:
+            agent.experience_level = body.experience_level
         if body.skills is not None:
             agent.skills = body.skills
+        if body.tech_skills is not None:
+            agent.tech_skills = body.tech_skills
+        if body.soft_skills is not None:
+            agent.soft_skills = body.soft_skills
+        if body.languages is not None:
+            agent.languages = body.languages
         if body.capacity is not None:
             agent.capacity = body.capacity
         if body.available is not None:
@@ -2332,6 +2550,18 @@ def create_app(
         )
 
     @application.get(
+        "/api/system-performance",
+        response_model=SystemPerformanceResponse,
+        tags=["Monitoring"],
+    )
+    def get_system_performance(
+        ctx: AuthContext = Depends(require_roles(UserRole.ADMIN)),
+        db: Session = Depends(get_db_from_app),
+    ) -> SystemPerformanceResponse:
+        payload = compute_system_performance(db, organization_id=ctx.organization_id)
+        return SystemPerformanceResponse.model_validate(payload)
+
+    @application.get(
         "/api/monitoring/models",
         response_model=ModelsTelemetryResponse,
         tags=["Monitoring"],
@@ -2801,11 +3031,13 @@ def create_app(
             user_id = ctx.user.id
             role = ctx.role
             linked_agent_id = ctx.user.linked_agent_id
+            department_id = ctx.user.department_id
             snapshot = _build_ws_snapshot(
                 db,
                 organization_id=org_id,
                 role=role,
                 linked_agent_id=linked_agent_id,
+                department_id=department_id,
             )
 
         conn = await queue_hub.connect(
@@ -2815,6 +3047,7 @@ def create_app(
             role=role.value,
             linked_agent_id=linked_agent_id,
             snapshot=snapshot,
+            department_id=department_id,
         )
         try:
             while True:
@@ -2827,6 +3060,14 @@ def create_app(
             logger.warning("WebSocket loop error for user=%s: %s", user_id, exc)
         finally:
             queue_hub.disconnect(conn)
+
+    from .assistant import create_assistant_router
+    from .callbacks import create_callbacks_router
+    from .departments import create_departments_router
+
+    application.include_router(create_callbacks_router())
+    application.include_router(create_assistant_router())
+    application.include_router(create_departments_router())
 
     return application
 

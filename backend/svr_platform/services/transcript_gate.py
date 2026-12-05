@@ -669,6 +669,7 @@ class TranscriptVerificationGate:
             "model": self.ollama_model,
             "messages": messages,
             "stream": False,
+            "think": False,
             "format": GateLLMOutput.model_json_schema(),
             "keep_alive": "2m",
             "options": {

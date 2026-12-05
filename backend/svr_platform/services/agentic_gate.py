@@ -195,6 +195,7 @@ def _call_ollama_chat(
             {"role": "user", "content": user_message},
         ],
         "stream": False,
+        "think": False,
         "format": GateLLMOutput.model_json_schema(),
         "keep_alive": "3m",
         "options": {
@@ -635,7 +636,7 @@ class AgenticTranscriptGate:
         self,
         *,
         ollama_url: str = "http://127.0.0.1:11434",
-        ollama_model: str = "qwen2.5:3b",
+        ollama_model: str = "gemma3:4b",
         max_iterations: int = 4,
         confidence_threshold: float = 0.75,
         early_stop_confidence: float = 0.90,

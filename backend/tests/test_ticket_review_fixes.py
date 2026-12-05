@@ -283,7 +283,7 @@ def test_orchestrator_reaudit_zero_accept_does_not_downgrade_clean_ticket(
         )
         updated = orchestrator.run(db, ticket_id=TICKET_D18)
 
-        network_agent = db.query(Agent).filter(Agent.name == "Network Care Specialist").one()
+        network_agent = db.query(Agent).filter(Agent.employee_code == "NET-01").one()
         assert updated.status == TicketStatus.READY.value
         assert updated.assigned_agent_id == network_agent.id
         assert updated.needs_human_review is False
@@ -542,7 +542,7 @@ def test_clean_sampled_ticket_tracks_qa_without_human_review_and_models_telemetr
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         assert login.status_code == 200
         summary = client.get("/api/monitoring/summary").json()
@@ -716,7 +716,7 @@ def test_monitoring_summary_p95_latency_alert_uses_30s_target(
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         assert login.status_code == 200
         res_ok = client.get("/api/monitoring/summary")
@@ -1010,7 +1010,7 @@ def test_escalated_review_rate_alert_uses_total_tickets_not_24h(tmp_path: Path) 
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": cfg.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": cfg.svr_bootstrap_password},
         )
         assert login.status_code == 200
         summary = client.get("/api/monitoring/summary").json()
