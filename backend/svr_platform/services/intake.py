@@ -159,6 +159,8 @@ def validate_and_probe_audio(
     filename: str,
     *,
     ffprobe_bin: str = "ffprobe",
+    max_bytes: int = MAX_BYTES,
+    max_duration_s: float = MAX_DURATION_S,
 ) -> AudioProbeResult:
     """Validate format, size, container magic, and duration before ticket creation (FR1, FR2)."""
     clean_name = os.path.basename(filename or "").strip() or "voicemail.wav"
@@ -172,10 +174,10 @@ def validate_and_probe_audio(
     size_bytes = len(data)
     if size_bytes == 0:
         raise IntakeValidationError("size", "Uploaded audio file is empty (0 bytes).")
-    if size_bytes > MAX_BYTES:
+    if size_bytes > max_bytes:
         raise IntakeValidationError(
             "size",
-            f"File size ({size_bytes} bytes) exceeds the 25 MB maximum limit.",
+            f"File size ({size_bytes} bytes) exceeds the {max_bytes // (1024 * 1024)} MB maximum limit.",
         )
 
     _check_container_magic(data, ext)
@@ -187,10 +189,10 @@ def validate_and_probe_audio(
 
     if duration_s <= 0.0:
         raise IntakeValidationError("duration", "Audio duration must be greater than 0 seconds.")
-    if duration_s > MAX_DURATION_S:
+    if duration_s > max_duration_s:
         raise IntakeValidationError(
             "duration",
-            f"Audio duration ({duration_s:.1f} s) exceeds the 60 second maximum limit.",
+            f"Audio duration ({duration_s:.1f} s) exceeds the {int(max_duration_s)} second maximum limit.",
         )
 
     recommendation: str | None = None

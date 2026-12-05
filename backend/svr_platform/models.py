@@ -39,6 +39,32 @@ class Organization(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class Department(Base):
+    """Telecom specialist department / queue team (Network, Billing, Digital App, Customer Care)."""
+
+    __tablename__ = "departments"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "slug", name="uq_departments_org_slug"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    slug: Mapped[str] = mapped_column(String(48), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(160), nullable=False)
+    name_ar: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_technical: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    categories_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    agent_context_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -56,6 +82,9 @@ class User(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     linked_agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    department_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
@@ -85,14 +114,26 @@ class Agent(Base):
     __tablename__ = "agents"
     __table_args__ = (
         Index("ix_agents_org_seed_order", "organization_id", "seed_order"),
+        Index("ix_agents_dept", "department_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     organization_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    department_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    employee_code: Mapped[str | None] = mapped_column(String(24), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
+    job_title: Mapped[str] = mapped_column(String(120), nullable=False, default="Telecom Care Specialist")
+    shift: Mapped[str] = mapped_column(String(32), nullable=False, default="morning")
+    experience_level: Mapped[str] = mapped_column(String(32), nullable=False, default="mid")
     skills: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    tech_skills: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    soft_skills: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    languages: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     current_load: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -137,6 +178,8 @@ class Ticket(Base):
         Index("ix_tickets_org_status_prio", "organization_id", "status", "priority_score", "created_at"),
         Index("ix_tickets_org_agent", "organization_id", "assigned_agent_id"),
         Index("ix_tickets_org_review", "organization_id", "needs_human_review"),
+        Index("ix_tickets_dept_status_created", "department_id", "status", "created_at"),
+        Index("ix_tickets_agent_created", "assigned_agent_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
@@ -172,6 +215,15 @@ class Ticket(Base):
     assigned_agent_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
     )
+    department_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    sla_target_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sla_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_callback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    response_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sla_delay_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     customer_request: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -185,6 +237,9 @@ class Ticket(Base):
     stage_timing_ms: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     processing_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     config_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    callback_attempts_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_call_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -439,3 +494,237 @@ class TrainingFeedbackSample(Base):
     marbert_agreed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CallbackCall(Base):
+    """Outbound callback call recording & diarization record linked end-to-end to Ticket."""
+
+    __tablename__ = "callback_calls"
+    __table_args__ = (
+        UniqueConstraint("ticket_id", "attempt_number", name="uq_callback_calls_ticket_attempt"),
+        Index("ix_callback_calls_org_ticket", "organization_id", "ticket_id"),
+        Index("ix_callback_calls_org_outcome", "organization_id", "outcome"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ticket_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    agent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
+    )
+    recorded_by_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    file_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    format: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    encrypted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    outcome: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="in_call"
+    )  # in_call | resolved | follow_up | cancelled
+    processing_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="recording"
+    )  # recording | queued | diarizing | transcribing | analyzing | completed | failed
+    diarized_segments_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    full_transcript: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    specialist_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class CallbackReport(Base):
+    """Organized post-call ticket report for Resolved and Follow-Up views."""
+
+    __tablename__ = "callback_reports"
+    __table_args__ = (
+        Index("ix_callback_reports_org_outcome", "organization_id", "outcome", "created_at"),
+        Index("ix_callback_reports_org_ticket", "organization_id", "ticket_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ticket_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    call_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("callback_calls.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)  # resolved | follow_up
+    problem_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    call_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    resolution_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    next_action: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    learned_memory_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class AgentSolutionMemory(Base):
+    """Layer 3 Self-Improving Solution & Failure Anti-Pattern Vector KB linked to Ticket & Call."""
+
+    __tablename__ = "agent_solution_memory"
+    __table_args__ = (
+        Index("ix_sol_mem_org_type_cat", "organization_id", "memory_type", "complaint_category"),
+        Index("ix_sol_mem_source_ticket", "source_ticket_id"),
+        Index("ix_sol_mem_source_call", "source_call_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_ticket_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    source_call_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("callback_calls.id", ondelete="CASCADE"), nullable=False
+    )
+    memory_type: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )  # solved_playbook | failure_antipattern
+    complaint_category: Mapped[str] = mapped_column(String(64), nullable=False)
+    linked_call_ids_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+
+    problem_signature: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    root_cause: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    winning_intro: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    diagnostic_questions_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    resolution_steps_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    verification_check: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    failed_steps_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    failure_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    what_to_avoid: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    recommended_next_step: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    embedding_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    support_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    success_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attempts_to_resolve_avg: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    confidence_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.8)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class AgentChatSession(Base):
+    """Persistent copilot conversation thread (one Main Assistant per user + one per Ticket)."""
+
+    __tablename__ = "agent_chat_sessions"
+    __table_args__ = (
+        Index("ix_agent_sess_org_user_type", "organization_id", "owner_user_id", "session_type"),
+        Index("ix_agent_sess_status_updated", "status", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_agent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    ticket_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=True, unique=True, index=True
+    )
+    session_type: Mapped[str] = mapped_column(String(24), nullable=False, default="ticket")  # main | ticket
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")  # active | completed
+    prewarm_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending"
+    )  # pending | ready | refreshing
+    brief_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    unread_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_activated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    agent_persona: Mapped[str] = mapped_column(String(40), nullable=False, default="specialist")
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class AgentChatMessage(Base):
+    """Message inside a Main Assistant or per-Ticket copilot conversation."""
+
+    __tablename__ = "agent_chat_messages"
+    __table_args__ = (Index("ix_agent_msg_sess_created", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_chat_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(24), nullable=False, default="assistant")  # assistant | user | event
+    message_kind: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="chat"
+    )  # prewarm_brief | retry_brief | chat | farewell | notification | daily_briefing
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    structured_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    citations_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class AssistantNotification(Base):
+    """Proactive 24/7 assistant notification mirrored into a user's Main Assistant & header bell."""
+
+    __tablename__ = "assistant_notifications"
+    __table_args__ = (
+        Index("ix_asst_notif_user_read", "target_user_id", "is_read", "created_at"),
+        Index("ix_asst_notif_dedup", "organization_id", "target_user_id", "dedup_key", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agent_chat_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    ticket_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=True
+    )
+    call_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("callback_calls.id", ondelete="SET NULL"), nullable=True
+    )
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="info")  # info | warning | urgent
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    dedup_key: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    payload_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+

@@ -7,35 +7,38 @@ from pathlib import Path
 from sqlalchemy import select
 
 from svr_platform.crypto import EncryptionService
-from svr_platform.models import Agent, Organization, ScriptTemplate, SkillMapping, SystemSetting
+from svr_platform.models import Agent, Department, Organization, ScriptTemplate, SkillMapping, SystemSetting, User
 from svr_platform.taxonomy import ComplaintCategory
 
 
-def test_seed_creates_all_11_mappings_templates_and_3_agents(db_manager):
+def test_seed_creates_all_11_mappings_templates_and_4x5_employees(db_manager):
     with db_manager.session_factory() as db:
         org = db.scalar(select(Organization))
         assert org is not None
         assert org.name == "Egypt Telecom Care"
 
+        depts = db.scalars(
+            select(Department).where(Department.organization_id == org.id).order_by(Department.slug.asc())
+        ).all()
+        assert {d.slug for d in depts} == {"network", "billing", "app", "care"}
+
         agents = db.scalars(
             select(Agent).where(Agent.organization_id == org.id).order_by(Agent.seed_order.asc())
         ).all()
-        assert [a.name for a in agents] == [
-            "Network Care Specialist",
-            "Billing & Bundles Specialist",
-            "Subscriber Care Specialist",
-        ]
+        assert len(agents) == 20
         assert all(a.capacity == 5 and a.current_load == 0 and a.available and a.active for a in agents)
+        assert db.query(User).filter(User.organization_id == org.id).count() == 25
 
         mappings = db.scalars(select(SkillMapping).where(SkillMapping.organization_id == org.id)).all()
         mapped_categories = {m.category for m in mappings}
         assert mapped_categories == {c.value for c in ComplaintCategory}
 
-        # Verify FR20 exact mapping
+        # Verify FR20 exact mapping across 4 departments
         by_cat = {m.category: m.skill_name for m in mappings}
         assert by_cat["sim_services"] == "Network"
         assert by_cat["offers_and_packages"] == "Billing"
-        assert by_cat["cancellation_request"] == "General"
+        assert by_cat["app_and_account"] == "App"
+        assert by_cat["cancellation_request"] == "Care"
 
         templates = db.scalars(
             select(ScriptTemplate).where(ScriptTemplate.organization_id == org.id)

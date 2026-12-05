@@ -2,21 +2,29 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .auth import hash_password
 from .config import Settings
 from .models import (
     Agent,
+    AgentChatSession,
+    Assignment,
+    AssistantNotification,
+    CallbackCall,
+    Department,
     EvalRun,
     Organization,
     ScriptTemplate,
     SkillMapping,
     SystemSetting,
+    Ticket,
     User,
+    UserSession,
 )
-from .taxonomy import DEFAULT_SKILL_MAPPING
+from .services.sla import record_first_callback_response, start_ticket_sla
+from .taxonomy import DEFAULT_SKILL_MAPPING, DEPARTMENT_SKILL_BY_SLUG, SKILL_TO_DEPARTMENT_SLUG
 
 # Grounded telecom customer-care templates (FR14, FR15, AI6, AI7, zero invented facts)
 DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
@@ -144,22 +152,153 @@ def seed_initial_data(db: Session, settings: Settings) -> Organization:
                 )
             )
 
+    # Migrate legacy "General" skill mappings to "App" / "Care"
+    existing_mappings = db.scalars(
+        select(SkillMapping).where(SkillMapping.organization_id == org.id)
+    ).all()
+    for sm in existing_mappings:
+        if sm.skill_name == "General" and sm.category in DEFAULT_SKILL_MAPPING:
+            sm.skill_name = DEFAULT_SKILL_MAPPING[sm.category]
+
+    # 1. Seed 4 Enterprise Departments
+    dept_specs = [
+        (
+            "network",
+            "Network & SIM",
+            "الشبكة والشرائح",
+            "Signal coverage, 4G/5G connectivity, fiber/home internet, roaming, and SIM/eSIM provisioning.",
+            True,
+            ["network_and_connectivity", "sim_services"],
+            "You are embedded in the Network & SIM department. Focus on RF signal diagnostics, BTS outages, APN/roaming provisioning, SIM/eSIM swaps, and fiber/DSL line health.",
+        ),
+        (
+            "billing",
+            "Billing, Balance & Offers",
+            "الفواتير والرصيد والعروض",
+            "Invoices, unexpected deductions, recharge disputes, bundle pricing, and loyalty/promo offers.",
+            True,
+            ["billing_and_charges", "balance_and_data", "offers_and_packages"],
+            "You are embedded in the Billing, Balance & Offers department. Focus on invoice reconciliation, prepaid balance deductions, bundle quotas, VAS opt-outs, and promo eligibility.",
+        ),
+        (
+            "app",
+            "Digital App & Account",
+            "التطبيق والحساب الرقمي",
+            "MyTelecom mobile app crashes, OTP/login lockouts, digital wallets, and self-service portals.",
+            True,
+            ["app_and_account"],
+            "You are embedded in the Digital App & Account department. Focus on OTP/2FA recovery, app crashes, session lockouts, and digital payment gateway errors.",
+        ),
+        (
+            "care",
+            "Customer Care & Retention",
+            "خدمة العملاء والاحتفاظ",
+            "Escalated complaints, cancellation/retention threats, branch/staff feedback, and non-technical subscriber care.",
+            False,
+            [
+                "cancellation_request",
+                "branch_and_staff",
+                "no_reply_or_long_wait",
+                "thanks_or_praise",
+                "other",
+            ],
+            "You are embedded in Customer Care & Retention. Technical troubleshooting is excluded; prioritize empathy, de-escalation, churn retention, and SLA recovery.",
+        ),
+    ]
+    existing_depts = db.scalars(
+        select(Department).where(Department.organization_id == org.id)
+    ).all()
+    depts_by_slug: dict[str, Department] = {d.slug: d for d in existing_depts}
+    for slug, name_en, name_ar, desc, is_tech, cats, prompt in dept_specs:
+        dept = depts_by_slug.get(slug)
+        if dept is None:
+            dept = Department(
+                organization_id=org.id,
+                slug=slug,
+                name_en=name_en,
+                name_ar=name_ar,
+                description=desc,
+                is_technical=is_tech,
+                categories_json=cats,
+                agent_context_prompt=prompt,
+                active=True,
+            )
+            db.add(dept)
+            db.flush()
+            depts_by_slug[slug] = dept
+        else:
+            dept.name_en = name_en
+            dept.name_ar = name_ar
+            dept.description = desc
+            dept.is_technical = is_tech
+            dept.categories_json = cats
+            if not dept.agent_context_prompt:
+                dept.agent_context_prompt = prompt
+
+    # 2. Seed 20 Employee Specialists (5 per department)
+    # Format: (dept_slug, code, email, full_name, job_title, shift, level, tech_skills, soft_skills, langs, capacity, order)
+    employee_specs: list[tuple[str, str, str, str, str, str, str, list[str], list[str], list[str], int, int]] = [
+        ("network", "NET-01", "ahmed.network@telecom.local", "Ahmed El-Masry", "Senior RAN & Connectivity Lead", "morning", "senior", ["Network", "network_and_connectivity", "sim_services"], ["angry_customer_handling", "de_escalation", "arabic_dialect_expert"], ["ar", "en"], 5, 1),
+        ("network", "NET-02", "youssef.network@telecom.local", "Youssef Nabil", "SIM & eSIM Provisioning Specialist", "morning", "mid", ["Network", "sim_services"], ["bilingual_support", "arabic_dialect_expert"], ["ar", "en"], 5, 2),
+        ("network", "NET-03", "karim.network@telecom.local", "Karim Adel", "Signal & Fiber Reliability Engineer", "evening", "senior", ["Network", "network_and_connectivity"], ["de_escalation", "churn_retention", "vip_empathy"], ["ar", "en"], 5, 3),
+        ("network", "NET-04", "mostafa.network@telecom.local", "Mostafa Samir", "Roaming & Carrier Ops Specialist", "evening", "mid", ["Network", "network_and_connectivity", "sim_services"], ["vip_empathy", "bilingual_support"], ["ar", "en"], 5, 4),
+        ("network", "NET-05", "tarek.network@telecom.local", "Tarek Mansour", "Night-Shift Escalated Network Specialist", "night", "senior", ["Network", "network_and_connectivity", "sim_services"], ["angry_customer_handling", "churn_retention", "de_escalation"], ["ar"], 5, 5),
+        ("billing", "BIL-01", "sara.billing@telecom.local", "Sara Ibrahim", "Senior Billing Disputes Analyst", "morning", "senior", ["Billing", "billing_and_charges", "balance_and_data"], ["angry_customer_handling", "de_escalation", "churn_retention"], ["ar", "en"], 5, 6),
+        ("billing", "BIL-02", "nourhan.billing@telecom.local", "Nourhan Khaled", "Balance & Recharge Specialist", "morning", "mid", ["Billing", "balance_and_data", "offers_and_packages"], ["arabic_dialect_expert", "bilingual_support"], ["ar", "en"], 5, 7),
+        ("billing", "BIL-03", "omar.billing@telecom.local", "Omar Fathy", "Packages & Loyalty Advisor", "evening", "mid", ["Billing", "offers_and_packages", "balance_and_data"], ["churn_retention", "vip_empathy"], ["ar", "en"], 5, 8),
+        ("billing", "BIL-04", "dina.billing@telecom.local", "Dina Sherif", "High-Value Billing & Invoice Specialist", "evening", "senior", ["Billing", "billing_and_charges", "offers_and_packages"], ["vip_empathy", "angry_customer_handling", "de_escalation"], ["ar", "en"], 5, 9),
+        ("billing", "BIL-05", "hossam.billing@telecom.local", "Hossam Zaki", "Night-Shift Revenue & Charge Analyst", "night", "mid", ["Billing", "billing_and_charges", "balance_and_data"], ["de_escalation", "arabic_dialect_expert"], ["ar"], 5, 10),
+        ("app", "APP-01", "mariam.app@telecom.local", "Mariam Ashraf", "Senior Digital App Support Lead", "morning", "senior", ["App", "app_and_account"], ["angry_customer_handling", "de_escalation", "bilingual_support"], ["ar", "en"], 5, 11),
+        ("app", "APP-02", "ziad.app@telecom.local", "Ziad Wagdy", "Account Security & OTP Specialist", "morning", "mid", ["App", "app_and_account"], ["bilingual_support", "vip_empathy"], ["ar", "en"], 5, 12),
+        ("app", "APP-03", "rana.app@telecom.local", "Rana Gamal", "Digital Wallet & Login Specialist", "evening", "mid", ["App", "app_and_account"], ["de_escalation", "churn_retention"], ["ar", "en"], 5, 13),
+        ("app", "APP-04", "seif.app@telecom.local", "Seif El-Din", "Self-Service Portal Specialist", "evening", "junior", ["App", "app_and_account"], ["arabic_dialect_expert"], ["ar"], 5, 14),
+        ("app", "APP-05", "salma.app@telecom.local", "Salma Hany", "Night-Shift App Escalations Specialist", "night", "senior", ["App", "app_and_account"], ["angry_customer_handling", "de_escalation", "churn_retention"], ["ar", "en"], 5, 15),
+        ("care", "CAR-01", "farah.care@telecom.local", "Farah Yasser", "Senior Retention & De-escalation Lead", "morning", "senior", [], ["angry_customer_handling", "de_escalation", "churn_retention", "vip_empathy"], ["ar", "en"], 5, 16),
+        ("care", "CAR-02", "mina.care@telecom.local", "Mina Hanna", "VIP & Executive Care Specialist", "morning", "senior", [], ["vip_empathy", "de_escalation", "churn_retention", "bilingual_support"], ["ar", "en"], 5, 17),
+        ("care", "CAR-03", "aya.care@telecom.local", "Aya Reda", "Subscriber Relations Specialist", "evening", "mid", [], ["arabic_dialect_expert", "bilingual_support"], ["ar", "en"], 5, 18),
+        ("care", "CAR-04", "khaled.care@telecom.local", "Khaled Badr", "Retention & Cancellation Prevention Specialist", "evening", "senior", [], ["churn_retention", "angry_customer_handling", "arabic_dialect_expert"], ["ar"], 5, 19),
+        ("care", "CAR-05", "hana.care@telecom.local", "Hana Tamer", "After-Hours Care & Escalation Specialist", "night", "mid", [], ["angry_customer_handling", "de_escalation", "arabic_dialect_expert"], ["ar"], 5, 20),
+    ]
+
     existing_agents = db.scalars(
         select(Agent).where(Agent.organization_id == org.id).order_by(Agent.seed_order.asc())
     ).all()
+    agents_by_code = {a.employee_code: a for a in existing_agents if a.employee_code}
     agents_by_name = {a.name: a for a in existing_agents}
+    employees_by_code: dict[str, Agent] = {}
 
-    seed_agent_specs = [
-        ("Network Care Specialist", ["Network"], 5, 1),
-        ("Billing & Bundles Specialist", ["Billing"], 5, 2),
-        ("Subscriber Care Specialist", ["General"], 5, 3),
-    ]
-    for name, skills, capacity, order in seed_agent_specs:
-        if name not in agents_by_name:
+    for (
+        dept_slug,
+        code,
+        email,
+        full_name,
+        job_title,
+        shift,
+        level,
+        tech_skills,
+        soft_skills,
+        langs,
+        capacity,
+        order,
+    ) in employee_specs:
+        dept = depts_by_slug[dept_slug]
+        dept_skill = DEPARTMENT_SKILL_BY_SLUG[dept_slug]
+        combined_skills = list(dict.fromkeys([dept_skill, *tech_skills, *soft_skills]))
+        agent = agents_by_code.get(code) or agents_by_name.get(full_name)
+        if agent is None:
             agent = Agent(
                 organization_id=org.id,
-                name=name,
-                skills=skills,
+                department_id=dept.id,
+                employee_code=code,
+                email=email,
+                name=full_name,
+                job_title=job_title,
+                shift=shift,
+                experience_level=level,
+                skills=combined_skills,
+                tech_skills=tech_skills,
+                soft_skills=soft_skills,
+                languages=langs,
                 capacity=capacity,
                 current_load=0,
                 available=True,
@@ -168,48 +307,195 @@ def seed_initial_data(db: Session, settings: Settings) -> Organization:
             )
             db.add(agent)
             db.flush()
-            agents_by_name[name] = agent
+        else:
+            agent.department_id = dept.id
+            agent.employee_code = code
+            agent.email = email
+            agent.job_title = job_title
+            agent.shift = shift
+            agent.experience_level = level
+            if not agent.tech_skills and tech_skills:
+                agent.tech_skills = tech_skills
+            if not agent.soft_skills and soft_skills:
+                agent.soft_skills = soft_skills
+            if not agent.languages:
+                agent.languages = langs
+            agent.skills = list(dict.fromkeys([dept_skill, *agent.tech_skills, *agent.soft_skills]))
+            agent.seed_order = order
+        employees_by_code[code] = agent
 
+    # 3. Seed Operations Admin + 4 Department Supervisors + 20 Employee Users
     default_pw_hash = hash_password(settings.svr_bootstrap_password)
-    seed_users = [
-        ("admin@telecom.local", "Telecom Operations Admin", "admin", None),
-        ("supervisor@telecom.local", "Queue Care Supervisor", "supervisor", None),
+    seed_users: list[tuple[str, str, str, str | None, str | None]] = [
+        ("admin@telecom.local", "Telecom Operations Admin", "admin", None, None),
         (
-            "network.agent@telecom.local",
-            "Network Care Specialist",
-            "agent",
-            agents_by_name["Network Care Specialist"].id,
+            "network.supervisor@telecom.local",
+            "Network Department Supervisor",
+            "supervisor",
+            None,
+            depts_by_slug["network"].id,
         ),
         (
-            "billing.agent@telecom.local",
-            "Billing & Bundles Specialist",
-            "agent",
-            agents_by_name["Billing & Bundles Specialist"].id,
+            "billing.supervisor@telecom.local",
+            "Billing Department Supervisor",
+            "supervisor",
+            None,
+            depts_by_slug["billing"].id,
         ),
         (
-            "general.agent@telecom.local",
-            "Subscriber Care Specialist",
-            "agent",
-            agents_by_name["Subscriber Care Specialist"].id,
+            "app.supervisor@telecom.local",
+            "Digital App Department Supervisor",
+            "supervisor",
+            None,
+            depts_by_slug["app"].id,
+        ),
+        (
+            "care.supervisor@telecom.local",
+            "Customer Care Department Supervisor",
+            "supervisor",
+            None,
+            depts_by_slug["care"].id,
         ),
     ]
-    for email, full_name, role, agent_id in seed_users:
+    for dept_slug, code, email, full_name, *_ in employee_specs:
+        emp = employees_by_code[code]
+        seed_users.append((email, full_name, "agent", emp.id, depts_by_slug[dept_slug].id))
+
+    users_by_email: dict[str, User] = {}
+    for email, full_name, role, agent_id, dept_id in seed_users:
         existing_user = db.scalar(
             select(User).where(User.organization_id == org.id, User.email == email)
         )
         if existing_user is None:
-            db.add(
-                User(
-                    organization_id=org.id,
-                    email=email,
-                    full_name=full_name,
-                    password_hash=default_pw_hash,
-                    role=role,
-                    active=True,
-                    token_version=1,
-                    linked_agent_id=agent_id,
-                )
+            user = User(
+                organization_id=org.id,
+                email=email,
+                full_name=full_name,
+                password_hash=default_pw_hash,
+                role=role,
+                active=True,
+                token_version=1,
+                linked_agent_id=agent_id,
+                department_id=dept_id,
             )
+            db.add(user)
+            db.flush()
+            users_by_email[email] = user
+        else:
+            existing_user.role = role
+            existing_user.linked_agent_id = agent_id
+            existing_user.department_id = dept_id
+            users_by_email[email] = existing_user
+
+    # 4. Idempotent migration from legacy generic accounts & agents
+    legacy_agent_fallback = {
+        "Network Care Specialist": employees_by_code["NET-01"],
+        "Billing & Bundles Specialist": employees_by_code["BIL-01"],
+        "Subscriber Care Specialist": employees_by_code["CAR-01"],
+    }
+    legacy_agents = [
+        a for a in existing_agents if a.name in legacy_agent_fallback and a.employee_code is None
+    ]
+    for old_agent in legacy_agents:
+        new_agent = legacy_agent_fallback[old_agent.name]
+        old_tickets = db.scalars(
+            select(Ticket).where(
+                Ticket.organization_id == org.id,
+                Ticket.assigned_agent_id == old_agent.id,
+            )
+        ).all()
+        for t in old_tickets:
+            t.assigned_agent_id = new_agent.id
+            t.department_id = new_agent.department_id
+        old_assignments = db.scalars(
+            select(Assignment).where(
+                Assignment.organization_id == org.id,
+                Assignment.agent_id == old_agent.id,
+            )
+        ).all()
+        for asgn in old_assignments:
+            asgn.agent_id = new_agent.id
+        old_calls = db.scalars(
+            select(CallbackCall).where(
+                CallbackCall.organization_id == org.id,
+                CallbackCall.agent_id == old_agent.id,
+            )
+        ).all()
+        for c in old_calls:
+            c.agent_id = new_agent.id
+        old_sessions = db.scalars(
+            select(AgentChatSession).where(
+                AgentChatSession.organization_id == org.id,
+                AgentChatSession.owner_agent_id == old_agent.id,
+            )
+        ).all()
+        for sess in old_sessions:
+            sess.owner_agent_id = new_agent.id
+        db.flush()
+        db.delete(old_agent)
+
+    legacy_user_fallback = {
+        "supervisor@telecom.local": "admin@telecom.local",
+        "network.agent@telecom.local": "ahmed.network@telecom.local",
+        "billing.agent@telecom.local": "sara.billing@telecom.local",
+        "general.agent@telecom.local": "farah.care@telecom.local",
+    }
+    for old_email, new_email in legacy_user_fallback.items():
+        old_user = db.scalar(
+            select(User).where(User.organization_id == org.id, User.email == old_email)
+        )
+        if old_user is None:
+            continue
+        new_user = users_by_email[new_email]
+        # Preserve CallbackCalls and ticket chats before deleting legacy user (CASCADE FKs)
+        for call in db.scalars(
+            select(CallbackCall).where(CallbackCall.recorded_by_user_id == old_user.id)
+        ).all():
+            call.recorded_by_user_id = new_user.id
+        for sess in db.scalars(
+            select(AgentChatSession).where(AgentChatSession.owner_user_id == old_user.id)
+        ).all():
+            if sess.session_type == "ticket":
+                sess.owner_user_id = new_user.id
+                sess.owner_agent_id = new_user.linked_agent_id
+            else:
+                db.delete(sess)
+        db.execute(delete(AssistantNotification).where(AssistantNotification.target_user_id == old_user.id))
+        db.execute(delete(UserSession).where(UserSession.user_id == old_user.id))
+        db.flush()
+        db.delete(old_user)
+
+    db.flush()
+
+    # 5. Backfill department_id, SLA windows, first_callback_at, and active load
+    agent_dept_map = {a.id: a.department_id for a in employees_by_code.values()}
+    all_tickets = db.scalars(select(Ticket).where(Ticket.organization_id == org.id)).all()
+    open_loads: dict[str, int] = {a.id: 0 for a in employees_by_code.values()}
+    for t in all_tickets:
+        if t.department_id is None:
+            if t.assigned_agent_id and t.assigned_agent_id in agent_dept_map:
+                t.department_id = agent_dept_map[t.assigned_agent_id]
+            else:
+                skill = DEFAULT_SKILL_MAPPING.get(t.complaint_category or "other", "Care")
+                slug = SKILL_TO_DEPARTMENT_SLUG.get(skill, "care")
+                t.department_id = depts_by_slug[slug].id
+        if t.sla_target_minutes is None or t.sla_due_at is None:
+            start_ticket_sla(t, started_at=t.created_at)
+        if t.first_callback_at is None and t.callback_attempts_count > 0:
+            earliest_call = db.scalar(
+                select(CallbackCall)
+                .where(CallbackCall.ticket_id == t.id)
+                .order_by(CallbackCall.started_at.asc())
+            )
+            if earliest_call is not None:
+                record_first_callback_response(t, callback_at=earliest_call.started_at)
+        if t.assigned_agent_id and t.status in ("ready", "in_progress", "follow_up") and t.assigned_agent_id in open_loads:
+            open_loads[t.assigned_agent_id] += 1
+
+    for emp_id, count in open_loads.items():
+        emp = db.get(Agent, emp_id)
+        if emp is not None:
+            emp.current_load = count
 
     db.commit()
     return org

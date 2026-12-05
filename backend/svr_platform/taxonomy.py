@@ -68,6 +68,7 @@ class TicketStatus(str, Enum):
     READY = "ready"
     UNASSIGNED = "unassigned"
     IN_PROGRESS = "in_progress"
+    FOLLOW_UP = "follow_up"
     RESOLVED = "resolved"
     CLOSED = "closed"
     FAILED = "failed"
@@ -87,12 +88,13 @@ ALLOWED_TICKET_TRANSITIONS: dict[TicketStatus, frozenset[TicketStatus]] = {
         {TicketStatus.READY, TicketStatus.UNASSIGNED, TicketStatus.FAILED}
     ),
     TicketStatus.READY: frozenset(
-        {TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, TicketStatus.UNASSIGNED}
+        {TicketStatus.IN_PROGRESS, TicketStatus.FOLLOW_UP, TicketStatus.RESOLVED, TicketStatus.UNASSIGNED}
     ),
     TicketStatus.UNASSIGNED: frozenset(
         {TicketStatus.READY, TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED}
     ),
-    TicketStatus.IN_PROGRESS: frozenset({TicketStatus.RESOLVED}),
+    TicketStatus.IN_PROGRESS: frozenset({TicketStatus.RESOLVED, TicketStatus.FOLLOW_UP}),
+    TicketStatus.FOLLOW_UP: frozenset({TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, TicketStatus.UNASSIGNED}),
     TicketStatus.RESOLVED: frozenset({TicketStatus.CLOSED}),
     TicketStatus.CLOSED: frozenset(),
     TicketStatus.FAILED: frozenset({TicketStatus.UNASSIGNED}),
@@ -112,20 +114,66 @@ ALLOWED_CLASSES_BY_FIELD: dict[str, frozenset[str]] = {
     "churn_risk": frozenset(r.value for r in ChurnRisk),
 }
 
-# PRD FR20 default telecom skill mapping (all 11 categories covered)
+# Telecom 4-Department Skill Mapping (all 11 complaint categories covered)
 DEFAULT_SKILL_MAPPING: dict[str, str] = {
     "network_and_connectivity": "Network",
-    "no_reply_or_long_wait": "Network",
     "sim_services": "Network",
     "billing_and_charges": "Billing",
     "balance_and_data": "Billing",
     "offers_and_packages": "Billing",
-    "app_and_account": "General",
-    "branch_and_staff": "General",
-    "cancellation_request": "General",
-    "thanks_or_praise": "General",
-    "other": "General",
+    "app_and_account": "App",
+    "cancellation_request": "Care",
+    "branch_and_staff": "Care",
+    "no_reply_or_long_wait": "Care",
+    "thanks_or_praise": "Care",
+    "other": "Care",
 }
+
+NON_TECHNICAL_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "cancellation_request",
+        "branch_and_staff",
+        "no_reply_or_long_wait",
+        "thanks_or_praise",
+        "other",
+    }
+)
+
+DEPARTMENT_SKILL_BY_SLUG: dict[str, str] = {
+    "network": "Network",
+    "billing": "Billing",
+    "app": "App",
+    "care": "Care",
+}
+
+SKILL_TO_DEPARTMENT_SLUG: dict[str, str] = {
+    "Network": "network",
+    "Billing": "billing",
+    "App": "app",
+    "Care": "care",
+    "General": "care",
+}
+
+TECH_SKILL_CATALOG: tuple[str, ...] = (
+    "Network",
+    "Billing",
+    "App",
+    "network_and_connectivity",
+    "sim_services",
+    "billing_and_charges",
+    "balance_and_data",
+    "offers_and_packages",
+    "app_and_account",
+)
+
+SOFT_SKILL_CATALOG: tuple[str, ...] = (
+    "angry_customer_handling",
+    "de_escalation",
+    "churn_retention",
+    "vip_empathy",
+    "arabic_dialect_expert",
+    "bilingual_support",
+)
 
 CATEGORY_DISPLAY_EN: dict[str, str] = {
     "network_and_connectivity": "Network & Connectivity",
@@ -156,9 +204,11 @@ CATEGORY_DISPLAY_AR: dict[str, str] = {
 }
 
 SKILL_DISPLAY_EN: dict[str, str] = {
-    "Network": "Network Care",
-    "Billing": "Billing & Bundles Care",
-    "General": "Subscriber & Retention Care",
+    "Network": "Network & SIM Operations",
+    "Billing": "Billing, Balance & Offers",
+    "App": "Digital App & Account",
+    "Care": "Customer Care & Retention",
+    "General": "Customer Care & Retention",
 }
 
 REVIEW_REASONS = (

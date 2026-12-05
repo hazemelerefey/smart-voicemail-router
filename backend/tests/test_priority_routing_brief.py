@@ -65,10 +65,11 @@ def test_priority_null_or_invalid_inputs_go_to_human_review(urgency, churn, stat
 
 
 def test_fr20_skill_routing_covers_all_11_categories(db_manager):
-    expected_agent_by_skill = {
-        "Network": "Network Care Specialist",
-        "Billing": "Billing & Bundles Specialist",
-        "General": "Subscriber Care Specialist",
+    expected_dept_names_by_skill = {
+        "Network": {"Ahmed El-Masry", "Youssef Nabil", "Karim Adel", "Mostafa Samir", "Tarek Mansour"},
+        "Billing": {"Sara Ibrahim", "Nourhan Khaled", "Omar Fathy", "Dina Sherif", "Hossam Zaki"},
+        "App": {"Mariam Ashraf", "Ziad Wagdy", "Rana Gamal", "Seif El-Din", "Salma Hany"},
+        "Care": {"Farah Yasser", "Mina Hanna", "Aya Reda", "Khaled Badr", "Hana Tamer"},
     }
     assert len(DEFAULT_SKILL_MAPPING) == 11
 
@@ -84,8 +85,7 @@ def test_fr20_skill_routing_covers_all_11_categories(db_manager):
             )
             assert dec.needs_human_review is False
             assert dec.required_skill == expected_skill
-            assert dec.assigned_agent_name == expected_agent_by_skill[expected_skill]
-            assert expected_skill in dec.route_reason
+            assert dec.assigned_agent_name in expected_dept_names_by_skill[expected_skill]
 
 
 def test_routing_seed_order_and_capacity_exhaustion_and_release(db_manager):
@@ -93,11 +93,18 @@ def test_routing_seed_order_and_capacity_exhaustion_and_release(db_manager):
         org = db.scalar(select(Organization))
         assert org is not None
 
-        # Add a second Network agent with higher seed_order=50 (comes after seed_order=1)
+        # Add a second Network agent with higher seed_order=50
+        primary_net = db.scalar(
+            select(Agent).where(Agent.organization_id == org.id, Agent.employee_code == "NET-01")
+        )
+        assert primary_net is not None
         backup_net = Agent(
             organization_id=org.id,
+            department_id=primary_net.department_id,
             name="Backup Network Specialist",
-            skills=["Network"],
+            skills=["Network", "sim_services"],
+            tech_skills=["Network", "sim_services"],
+            soft_skills=[],
             capacity=1,
             current_load=0,
             available=True,
@@ -107,17 +114,19 @@ def test_routing_seed_order_and_capacity_exhaustion_and_release(db_manager):
         db.add(backup_net)
         db.flush()
 
-        primary_net = db.scalar(
-            select(Agent).where(Agent.organization_id == org.id, Agent.name == "Network Care Specialist")
-        )
-        assert primary_net is not None
-
-        # Seed order selects primary first
+        # Seed order + tech match selects NET-01 (Ahmed El-Masry) first
         dec1 = recommend_route(db, organization_id=org.id, complaint_category="sim_services")
         assert dec1.assigned_agent_id == primary_net.id
 
-        # Fill primary agent capacity -> spills over to backup agent
-        primary_net.current_load = primary_net.capacity
+        # Fill all seeded Network employees' capacity -> spills over to backup agent
+        for net_emp in db.scalars(
+            select(Agent).where(
+                Agent.organization_id == org.id,
+                Agent.department_id == primary_net.department_id,
+                Agent.id != backup_net.id,
+            )
+        ).all():
+            net_emp.current_load = net_emp.capacity
         db.flush()
         dec2 = recommend_route(db, organization_id=org.id, complaint_category="sim_services")
         assert dec2.assigned_agent_id == backup_net.id

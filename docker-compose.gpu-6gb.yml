@@ -28,10 +28,10 @@ services:
       WHISPER_MODEL_ID: ${WHISPER_MODEL_ID:-large-v3}
       WHISPER_DEVICE: cuda
       WHISPER_COMPUTE_TYPE: int8_float16
-      QWEN_MODEL_ID: ${QWEN_MODEL_ID:-qwen2.5:3b}
+      QWEN_MODEL_ID: ${QWEN_MODEL_ID:-gemma3:4b}
       SVR_LOW_MEMORY_MODE: "1"
       SVR_MARBERT_BACKEND: onnx
-      SVR_ONNX_MAX_RESIDENT_HEADS: "2"
+      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-4}
     deploy:
       resources:
         reservations:
@@ -51,10 +51,10 @@ services:
       WHISPER_MODEL_ID: ${WHISPER_MODEL_ID:-large-v3}
       WHISPER_DEVICE: cuda
       WHISPER_COMPUTE_TYPE: int8_float16
-      QWEN_MODEL_ID: ${QWEN_MODEL_ID:-qwen2.5:3b}
+      QWEN_MODEL_ID: ${QWEN_MODEL_ID:-gemma3:4b}
       SVR_LOW_MEMORY_MODE: "1"
       SVR_MARBERT_BACKEND: onnx
-      SVR_ONNX_MAX_RESIDENT_HEADS: "2"
+      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-4}
     deploy:
       resources:
         reservations:

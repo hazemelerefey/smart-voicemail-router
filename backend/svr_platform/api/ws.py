@@ -20,6 +20,7 @@ class QueueConnection:
     user_id: str
     role: str
     linked_agent_id: str | None = None
+    department_id: str | None = None
 
 
 class QueueHub:
@@ -43,6 +44,7 @@ class QueueHub:
         role: str,
         linked_agent_id: str | None,
         snapshot: dict[str, Any],
+        department_id: str | None = None,
     ) -> QueueConnection:
         await websocket.accept()
         try:
@@ -57,6 +59,7 @@ class QueueHub:
             user_id=user_id,
             role=role,
             linked_agent_id=linked_agent_id,
+            department_id=department_id,
         )
         with self._lock:
             self._connections.setdefault(organization_id, set()).add(conn)
@@ -85,10 +88,19 @@ class QueueHub:
 
     @staticmethod
     def _is_visible_to(conn: QueueConnection, event: dict[str, Any]) -> bool:
+        target_user_id = event.get("target_user_id")
+        if target_user_id:
+            return target_user_id == conn.user_id
+        if conn.role == "supervisor" and conn.department_id:
+            evt_dept_id = event.get("department_id")
+            if evt_dept_id is not None and evt_dept_id != conn.department_id:
+                return False
         if conn.role != "agent":
             return True
         evt_type = event.get("type", "")
         if evt_type == "settings_updated":
+            return True
+        if event.get("owner_user_id") == conn.user_id:
             return True
         if not conn.linked_agent_id:
             return False

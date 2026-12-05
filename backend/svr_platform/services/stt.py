@@ -789,6 +789,7 @@ class CohereArabicSTTService(BaseSTTService):
             except Exception as exc:
                 logger.debug("Could not extract Cohere sequence logprobs: %s", exc)
         cleaned_text = re.sub(r"\s*<[a-zA-Z_]+>\s*", " ", str(decoded))
+        cleaned_text = re.sub(r"@{1,3}[\w\u0600-\u06ff_-]+", " ", cleaned_text)
         cleaned_text = re.sub(r"\s+", " ", cleaned_text).strip()
         return cleaned_text, avg_logprob
 

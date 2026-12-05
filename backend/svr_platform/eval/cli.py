@@ -75,12 +75,13 @@ SIRA_REFERENCE_VAL_F1: dict[str, float] = {
     "combined": 0.7708,
 }
 
-SKILL_GROUPS: tuple[str, ...] = ("Network", "Billing", "General")
+SKILL_GROUPS: tuple[str, ...] = ("Network", "Billing", "App", "Care")
 
 IDEAL_AGENT_BY_SKILL: dict[str, str] = {
-    "Network": "Network Care Specialist",
-    "Billing": "Billing & Bundles Specialist",
-    "General": "Subscriber Care Specialist",
+    "Network": "Ahmed El-Masry",
+    "Billing": "Sara Ibrahim",
+    "App": "Mariam Ashraf",
+    "Care": "Farah Yasser",
 }
 
 UNCLEAR_EXCLUSION_RULE: dict[str, dict[str, Any]] = {

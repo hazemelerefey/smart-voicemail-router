@@ -27,7 +27,7 @@ def test_bcrypt_cost_at_least_10():
 def test_session_expires_after_8h_inactivity(db_manager, test_settings):
     t0 = utcnow()
     with db_manager.session_factory() as db:
-        supervisor = db.scalar(select(User).where(User.email == "supervisor@telecom.local"))
+        supervisor = db.scalar(select(User).where(User.email == "network.supervisor@telecom.local"))
         assert supervisor is not None
         raw_token, _ = create_user_session(db, supervisor, test_settings, now=t0)
         db.commit()
@@ -35,7 +35,7 @@ def test_session_expires_after_8h_inactivity(db_manager, test_settings):
         # Active at 7h59m
         ctx_valid = resolve_auth_context(db, raw_token, test_settings, now=t0 + timedelta(hours=7, minutes=59))
         assert ctx_valid is not None
-        assert ctx_valid.user.email == "supervisor@telecom.local"
+        assert ctx_valid.user.email == "network.supervisor@telecom.local"
 
         # Expired after > 8h inactivity from last activity
         ctx_expired = resolve_auth_context(
@@ -47,7 +47,7 @@ def test_session_expires_after_8h_inactivity(db_manager, test_settings):
 def test_session_invalidated_on_role_or_status_change(db_manager, test_settings):
     t0 = utcnow()
     with db_manager.session_factory() as db:
-        agent_user = db.scalar(select(User).where(User.email == "network.agent@telecom.local"))
+        agent_user = db.scalar(select(User).where(User.email == "ahmed.network@telecom.local"))
         assert agent_user is not None
         token1, _ = create_user_session(db, agent_user, test_settings, now=t0)
         db.commit()

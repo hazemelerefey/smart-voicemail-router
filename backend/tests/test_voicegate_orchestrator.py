@@ -237,7 +237,7 @@ def test_voicegate_orchestrator_end_to_end_repaired_and_uncertain(test_settings,
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         assert login.status_code == 200
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
@@ -405,7 +405,7 @@ def test_agentic_gate_orchestrator_downstream_brief_uses_repaired_text(test_sett
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         assert login.status_code == 200
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
@@ -539,3 +539,129 @@ def test_agentic_gate_fast_path_does_not_skip_when_noisy_or_suspect():
     )
     assert len(calls) >= 1
     assert res_suspect.rounds_run >= 1
+
+
+def test_orchestrator_lazy_stt_unload_skips_fast_path_and_unloads_for_adjudication(test_settings, db_manager):
+    from svr_platform.services.adjudicator import ClassificationAdjudicator
+    from svr_platform.services.memory import AgentMemoryService, LocalEmbeddingClient
+
+    unload_calls = {"count": 0}
+    mode = {"low_conf": False}
+
+    class _TrackingSTTService(WhisperSTTService):
+        def unload(self) -> None:
+            unload_calls["count"] += 1
+            super().unload()
+
+    stt = _TrackingSTTService(
+        low_memory_mode=True,
+        transcriber_override=lambda _audio, _fmt: {
+            "text": "محتاج مساعدة في تفعيل الباقة الشهرية",
+            "min_avg_logprob": -0.15,
+            "max_no_speech_prob": 0.05,
+        },
+    )
+
+    def _predict(_tn: str) -> dict[str, dict]:
+        if mode["low_conf"]:
+            return {
+                "complaint_category": {
+                    "label": "other",
+                    "probabilities": _make_probs("complaint_category", "other", 0.42),
+                },
+                "complaint_urgency": {
+                    "label": "medium",
+                    "probabilities": {"medium": 0.80, "low": 0.15, "high": 0.05},
+                },
+                "customer_state": {
+                    "label": "calm",
+                    "probabilities": {"calm": 0.85, "frustrated": 0.10, "mad": 0.03, "satisfied": 0.02},
+                },
+                "churn_risk": {
+                    "label": "not_at_risk",
+                    "probabilities": {"not_at_risk": 0.96, "at_risk": 0.04},
+                },
+            }
+        return _sample_prediction()
+
+    clf = MARBERTv2ClassifierService(
+        models_dir=test_settings.svr_models_dir,
+        repo_root=test_settings.repo_root,
+        allow_validated_artifact_fallback=False,
+        predictor_override=_predict,
+    )
+    mem = AgentMemoryService(embed_client=LocalEmbeddingClient(use_ollama=False), enabled=True)
+    adj = ClassificationAdjudicator(
+        memory_service=mem,
+        conf_trigger=0.50,
+        margin_trigger=0.0,
+        enabled=True,
+        adjudicator_override=lambda _p: {
+            "reasoning": "Subscriber is reporting a network and connectivity outage.",
+            "complaint_category": "network_and_connectivity",
+            "complaint_urgency": "medium",
+            "customer_state": "calm",
+            "churn_risk": "not_at_risk",
+            "field_confidences": {
+                "complaint_category": 0.86,
+                "complaint_urgency": 0.85,
+                "customer_state": 0.85,
+                "churn_risk": 0.95,
+            },
+            "escalate_to_human": False,
+            "learned_lesson": "",
+        },
+    )
+    test_settings.transcript_edit_enabled = False
+    test_settings.agentic_gate_enabled = False
+
+    app = create_app(
+        settings=test_settings,
+        db_manager=db_manager,
+        stt_service=stt,
+        classifier_service=clf,
+        adjudicator=adj,
+        memory_service=mem,
+    )
+
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
+        )
+        assert login.status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
+
+        # 1. Fast-path ticket: calibrated MARBERTv2 passes -> STT stays resident (0 unload calls)
+        up_fast = client.post(
+            "/api/voicemails",
+            files={"file": ("fast.wav", make_wav_bytes(1.2), "audio/wav")},
+            headers={**headers, "Idempotency-Key": "lazy-unload-fast"},
+        )
+        assert up_fast.status_code == 202
+        t_fast = up_fast.json()["ticket_id"]
+        for _ in range(30):
+            d_fast = client.get(f"/api/tickets/{t_fast}").json()
+            if d_fast["status"] in ("ready", "unassigned"):
+                break
+            time.sleep(0.02)
+        assert d_fast["status"] == "ready"
+        assert unload_calls["count"] == 0
+
+        # 2. Low-confidence ticket: triggers Ollama adjudicator -> STT must unload first
+        mode["low_conf"] = True
+        up_adj = client.post(
+            "/api/voicemails",
+            files={"file": ("adj.wav", make_wav_bytes(1.6), "audio/wav")},
+            headers={**headers, "Idempotency-Key": "lazy-unload-adj"},
+        )
+        assert up_adj.status_code == 202
+        t_adj = up_adj.json()["ticket_id"]
+        for _ in range(30):
+            d_adj = client.get(f"/api/tickets/{t_adj}").json()
+            if d_adj["status"] in ("ready", "unassigned"):
+                break
+            time.sleep(0.02)
+        assert d_adj["status"] == "ready"
+        assert d_adj["stage_status"]["adjudicate"] == "overridden"
+        assert unload_calls["count"] == 1

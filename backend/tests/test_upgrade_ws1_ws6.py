@@ -215,7 +215,7 @@ def test_vg01_worker_runner_atomic_redis_reaper_and_api_enqueue(test_settings, d
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
         up = client.post(
@@ -384,7 +384,7 @@ def test_vg09_and_vg10_skipped_empty_and_adaptive_reaudit(test_settings, db_mana
     with TestClient(app_empty) as client:
         client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
         up = client.post(
@@ -439,7 +439,7 @@ def test_vg09_and_vg10_skipped_empty_and_adaptive_reaudit(test_settings, db_mana
     with TestClient(app_reaudit) as client:
         client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "admin@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
         up = client.post(

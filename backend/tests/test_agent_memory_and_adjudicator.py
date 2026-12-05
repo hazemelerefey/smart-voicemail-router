@@ -169,7 +169,7 @@ def test_adjudicator_fixes_wrong_marbert_and_learns_from_supervisor_feedback(db_
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
-            json={"email": "supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
+            json={"email": "network.supervisor@telecom.local", "password": test_settings.svr_bootstrap_password},
         )
         assert login.status_code == 200
         headers = {"X-CSRF-Token": client.cookies["svr_csrf"]}
@@ -221,3 +221,166 @@ def test_adjudicator_fixes_wrong_marbert_and_learns_from_supervisor_feedback(db_
         assert exp_jsonl.status_code == 200
         rows = [json.loads(line) for line in exp_jsonl.text.strip().splitlines() if line.strip()]
         assert any(r["quality_tier"] == "gold_human" and r["customer_state"] == "mad" for r in rows)
+
+
+def test_adjudicator_evicts_embed_before_llm_and_applies_triple_consensus(db_manager):
+    from svr_platform.services.classification import validate_and_score_raw_outputs
+    from svr_platform.services.text_norm import normalize_transcript
+    from svr_platform.services.transcript_gate import GateResult
+
+    events: list[str] = []
+
+    class _TrackingEmbedClient(LocalEmbeddingClient):
+        def unload(self) -> None:
+            events.append("embed_unload")
+            super().unload()
+
+    embed = _TrackingEmbedClient(use_ollama=False, low_memory_mode=True)
+    mem = AgentMemoryService(embed_client=embed, enabled=True)
+
+    text_sim = "المفروض لما ابلغ عن فقدان شريحه يتم ايقافها فورا بس قعدت شغاله"
+    text_other = "موضوع عام غير واضح خالص عن نقطة معينة في الحساب"
+
+    def _override(payload: dict[str, Any]) -> dict[str, Any]:
+        events.append("llm_call")
+        raw_txt = str(payload.get("voicemail_transcript") or "")
+        if "فقدان" in raw_txt:
+            return {
+                "reasoning": "Caller is reporting a lost SIM card delay, matching sim_services.",
+                "complaint_category": "sim_services",
+                "complaint_urgency": "high",
+                "customer_state": "frustrated",
+                "churn_risk": "not_at_risk",
+                "field_confidences": {
+                    "complaint_category": 0.86,
+                    "complaint_urgency": 0.82,
+                    "customer_state": 0.84,
+                    "churn_risk": 0.92,
+                },
+                "escalate_to_human": False,
+                "learned_lesson": "",
+            }
+        return {
+            "reasoning": "Transcript stays ambiguous and matches generic other category.",
+            "complaint_category": "other",
+            "complaint_urgency": "medium",
+            "customer_state": "calm",
+            "churn_risk": "not_at_risk",
+            "field_confidences": {
+                "complaint_category": 0.88,
+                "complaint_urgency": 0.80,
+                "customer_state": 0.82,
+                "churn_risk": 0.90,
+            },
+            "escalate_to_human": False,
+            "learned_lesson": "",
+        }
+
+    adjudicator = ClassificationAdjudicator(
+        memory_service=mem,
+        conf_trigger=0.50,
+        margin_trigger=0.0,
+        low_memory_mode=True,
+        enabled=True,
+        adjudicator_override=_override,
+    )
+
+    gate_ok = GateResult(
+        agent_name="VoiceGate Orchestrator",
+        model="qwen2.5:3b",
+        backend_used="fast_path",
+        status="ok",
+        raw_text=text_sim,
+        final_text=text_sim,
+        final_text_norm=normalize_transcript(text_sim),
+        language_mix="arabic",
+        correction_applied=False,
+        rounds_run=0,
+        confidence=0.95,
+        convergence_reason="fast_path_skip",
+        needs_human_review=False,
+        review_reason=None,
+        signal_summary={},
+    )
+
+    with db_manager.session_factory() as db:
+        org = db.query(Organization).first()
+        assert org is not None
+        norm_sim = normalize_transcript(text_sim)
+        norm_other = normalize_transcript(text_other)
+        db.add(
+            MemoryEpisode(
+                organization_id=org.id,
+                ticket_id=None,
+                source="train_seed",
+                trust_weight=1.0,
+                transcript=text_sim,
+                text_norm=norm_sim,
+                embedding_json=embed.embed_query(norm_sim),
+                marbert_labels={"complaint_category": "sim_services", "complaint_urgency": "high", "customer_state": "frustrated", "churn_risk": "not_at_risk"},
+                final_labels={"complaint_category": "sim_services", "complaint_urgency": "high", "customer_state": "frustrated", "churn_risk": "not_at_risk"},
+                adjudication_rationale="Seed lost SIM case",
+                was_corrected=False,
+                confidence=1.0,
+            )
+        )
+        db.add(
+            MemoryEpisode(
+                organization_id=org.id,
+                ticket_id=None,
+                source="train_seed",
+                trust_weight=1.0,
+                transcript=text_other,
+                text_norm=norm_other,
+                embedding_json=embed.embed_query(norm_other),
+                marbert_labels={"complaint_category": "other", "complaint_urgency": "medium", "customer_state": "calm", "churn_risk": "not_at_risk"},
+                final_labels={"complaint_category": "other", "complaint_urgency": "medium", "customer_state": "calm", "churn_risk": "not_at_risk"},
+                adjudication_rationale="Seed generic other case",
+                was_corrected=False,
+                confidence=1.0,
+            )
+        )
+        db.commit()
+        mem.invalidate_cache(org.id)
+
+        # 1. Triple-Consensus confirms borderline non-'other' label when MARBERT + LLM + kNN agree
+        marbert_sim = validate_and_score_raw_outputs(
+            _pred_map(category="sim_services", cat_prob=0.43, urgency="high", urg_prob=0.80),
+            confidence_threshold=0.50,
+            model_version="marbert-mock",
+        )
+        res_sim = adjudicator.review_and_adjudicate(
+            db,
+            organization_id=org.id,
+            ticket_id="t-triple-sim",
+            transcript=text_sim,
+            text_norm=norm_sim,
+            marbert_result=marbert_sim,
+            gate_result=gate_ok,
+            confidence_threshold=0.50,
+        )
+        assert events[:2] == ["embed_unload", "llm_call"]
+        assert res_sim.classification_result.labels["complaint_category"] == "sim_services"
+        assert res_sim.classification_result.label_sources["complaint_category"] == "model"
+        assert res_sim.classification_result.confidence >= 0.55
+        assert res_sim.classification_result.needs_human_review is False
+
+        # 2. 'other' category must NEVER be auto-confirmed by Triple-Consensus
+        marbert_other = validate_and_score_raw_outputs(
+            _pred_map(category="other", cat_prob=0.40, urgency="medium", urg_prob=0.80),
+            confidence_threshold=0.50,
+            model_version="marbert-mock",
+        )
+        res_other = adjudicator.review_and_adjudicate(
+            db,
+            organization_id=org.id,
+            ticket_id="t-triple-other",
+            transcript=text_other,
+            text_norm=norm_other,
+            marbert_result=marbert_other,
+            gate_result=gate_ok,
+            confidence_threshold=0.50,
+        )
+        assert res_other.classification_result.labels["complaint_category"] == "other"
+        assert res_other.classification_result.confidence == 0.40
+        assert res_other.classification_result.needs_human_review is True
