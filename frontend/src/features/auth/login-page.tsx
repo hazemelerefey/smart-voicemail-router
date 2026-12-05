@@ -465,7 +465,7 @@ export function LoginPage() {
         </div>
       </section>
 
-      <main className='side'>
+      <main className='side max-w-none'>
         <div className='top'>
           <div className='lang' role='group' aria-label='Language'>
             <button
@@ -512,6 +512,7 @@ export function LoginPage() {
                 inputMode='email'
                 enterKeyHint='next'
                 autoCapitalize='off'
+                aria-label={t.email}
                 placeholder=' '
                 autoComplete='username'
                 spellCheck={false}
@@ -547,6 +548,7 @@ export function LoginPage() {
                 id='pw'
                 type={showPass ? 'text' : 'password'}
                 enterKeyHint='go'
+                aria-label={t.pass}
                 placeholder=' '
                 autoComplete='current-password'
                 dir='auto'
@@ -586,6 +588,7 @@ export function LoginPage() {
               <label className='chk'>
                 <input
                   type='checkbox'
+                  aria-label={t.keep}
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
                 />

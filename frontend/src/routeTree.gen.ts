@@ -16,14 +16,21 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+import { Route as AuthenticatedAssistantRouteImport } from './routes/_authenticated/assistant'
 import { Route as AuthenticatedAuditLogRouteImport } from './routes/_authenticated/audit-log'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedEvaluationRouteImport } from './routes/_authenticated/evaluation'
+import { Route as AuthenticatedFollowUpRouteImport } from './routes/_authenticated/follow-up'
 import { Route as AuthenticatedMyTicketsRouteImport } from './routes/_authenticated/my-tickets'
 import { Route as AuthenticatedOverviewRouteImport } from './routes/_authenticated/overview'
+import { Route as AuthenticatedResolvedRouteImport } from './routes/_authenticated/resolved'
 import { Route as AuthenticatedReviewQueueRouteImport } from './routes/_authenticated/review-queue'
+import { Route as AuthenticatedSystemPerformanceRouteImport } from './routes/_authenticated/system-performance'
 import { Route as AuthenticatedAdminAgentsRouteImport } from './routes/_authenticated/admin.agents'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
+import { Route as AuthenticatedDepartmentsIndexRouteImport } from './routes/_authenticated/departments.index'
+import { Route as AuthenticatedDepartmentsSlugRouteImport } from './routes/_authenticated/departments.$slug'
+import { Route as AuthenticatedEmployeesIdRouteImport } from './routes/_authenticated/employees.$id'
 import { Route as AuthenticatedTicketsIdRouteImport } from './routes/_authenticated/tickets.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -60,6 +67,11 @@ const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAssistantRoute = AuthenticatedAssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAuditLogRoute = AuthenticatedAuditLogRouteImport.update({
   id: '/audit-log',
   path: '/audit-log',
@@ -75,6 +87,11 @@ const AuthenticatedEvaluationRoute = AuthenticatedEvaluationRouteImport.update({
   path: '/evaluation',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFollowUpRoute = AuthenticatedFollowUpRouteImport.update({
+  id: '/follow-up',
+  path: '/follow-up',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMyTicketsRoute = AuthenticatedMyTicketsRouteImport.update({
   id: '/my-tickets',
   path: '/my-tickets',
@@ -85,10 +102,21 @@ const AuthenticatedOverviewRoute = AuthenticatedOverviewRouteImport.update({
   path: '/overview',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedResolvedRoute = AuthenticatedResolvedRouteImport.update({
+  id: '/resolved',
+  path: '/resolved',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedReviewQueueRoute =
   AuthenticatedReviewQueueRouteImport.update({
     id: '/review-queue',
     path: '/review-queue',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSystemPerformanceRoute =
+  AuthenticatedSystemPerformanceRouteImport.update({
+    id: '/system-performance',
+    path: '/system-performance',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAdminAgentsRoute =
@@ -101,6 +129,24 @@ const AuthenticatedAdminSettingsRoute =
   AuthenticatedAdminSettingsRouteImport.update({
     id: '/admin/settings',
     path: '/admin/settings',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDepartmentsIndexRoute =
+  AuthenticatedDepartmentsIndexRouteImport.update({
+    id: '/departments/',
+    path: '/departments/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDepartmentsSlugRoute =
+  AuthenticatedDepartmentsSlugRouteImport.update({
+    id: '/departments/$slug',
+    path: '/departments/$slug',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEmployeesIdRoute =
+  AuthenticatedEmployeesIdRouteImport.update({
+    id: '/employees/$id',
+    path: '/employees/$id',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedTicketsIdRoute = AuthenticatedTicketsIdRouteImport.update({
@@ -116,15 +162,22 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/account': typeof AuthenticatedAccountRoute
+  '/assistant': typeof AuthenticatedAssistantRoute
   '/audit-log': typeof AuthenticatedAuditLogRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/evaluation': typeof AuthenticatedEvaluationRoute
+  '/follow-up': typeof AuthenticatedFollowUpRoute
   '/my-tickets': typeof AuthenticatedMyTicketsRoute
   '/overview': typeof AuthenticatedOverviewRoute
+  '/resolved': typeof AuthenticatedResolvedRoute
   '/review-queue': typeof AuthenticatedReviewQueueRoute
+  '/system-performance': typeof AuthenticatedSystemPerformanceRoute
   '/admin/agents': typeof AuthenticatedAdminAgentsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
+  '/departments/$slug': typeof AuthenticatedDepartmentsSlugRoute
+  '/employees/$id': typeof AuthenticatedEmployeesIdRoute
   '/tickets/$id': typeof AuthenticatedTicketsIdRoute
+  '/departments/': typeof AuthenticatedDepartmentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -133,15 +186,22 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/account': typeof AuthenticatedAccountRoute
+  '/assistant': typeof AuthenticatedAssistantRoute
   '/audit-log': typeof AuthenticatedAuditLogRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/evaluation': typeof AuthenticatedEvaluationRoute
+  '/follow-up': typeof AuthenticatedFollowUpRoute
   '/my-tickets': typeof AuthenticatedMyTicketsRoute
   '/overview': typeof AuthenticatedOverviewRoute
+  '/resolved': typeof AuthenticatedResolvedRoute
   '/review-queue': typeof AuthenticatedReviewQueueRoute
+  '/system-performance': typeof AuthenticatedSystemPerformanceRoute
   '/admin/agents': typeof AuthenticatedAdminAgentsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
+  '/departments/$slug': typeof AuthenticatedDepartmentsSlugRoute
+  '/employees/$id': typeof AuthenticatedEmployeesIdRoute
   '/tickets/$id': typeof AuthenticatedTicketsIdRoute
+  '/departments': typeof AuthenticatedDepartmentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -152,15 +212,22 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
+  '/_authenticated/assistant': typeof AuthenticatedAssistantRoute
   '/_authenticated/audit-log': typeof AuthenticatedAuditLogRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/evaluation': typeof AuthenticatedEvaluationRoute
+  '/_authenticated/follow-up': typeof AuthenticatedFollowUpRoute
   '/_authenticated/my-tickets': typeof AuthenticatedMyTicketsRoute
   '/_authenticated/overview': typeof AuthenticatedOverviewRoute
+  '/_authenticated/resolved': typeof AuthenticatedResolvedRoute
   '/_authenticated/review-queue': typeof AuthenticatedReviewQueueRoute
+  '/_authenticated/system-performance': typeof AuthenticatedSystemPerformanceRoute
   '/_authenticated/admin/agents': typeof AuthenticatedAdminAgentsRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
+  '/_authenticated/departments/$slug': typeof AuthenticatedDepartmentsSlugRoute
+  '/_authenticated/employees/$id': typeof AuthenticatedEmployeesIdRoute
   '/_authenticated/tickets/$id': typeof AuthenticatedTicketsIdRoute
+  '/_authenticated/departments/': typeof AuthenticatedDepartmentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,15 +238,22 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/account'
+    | '/assistant'
     | '/audit-log'
     | '/dashboard'
     | '/evaluation'
+    | '/follow-up'
     | '/my-tickets'
     | '/overview'
+    | '/resolved'
     | '/review-queue'
+    | '/system-performance'
     | '/admin/agents'
     | '/admin/settings'
+    | '/departments/$slug'
+    | '/employees/$id'
     | '/tickets/$id'
+    | '/departments/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -188,15 +262,22 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/account'
+    | '/assistant'
     | '/audit-log'
     | '/dashboard'
     | '/evaluation'
+    | '/follow-up'
     | '/my-tickets'
     | '/overview'
+    | '/resolved'
     | '/review-queue'
+    | '/system-performance'
     | '/admin/agents'
     | '/admin/settings'
+    | '/departments/$slug'
+    | '/employees/$id'
     | '/tickets/$id'
+    | '/departments'
   id:
     | '__root__'
     | '/'
@@ -206,15 +287,22 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/_authenticated/account'
+    | '/_authenticated/assistant'
     | '/_authenticated/audit-log'
     | '/_authenticated/dashboard'
     | '/_authenticated/evaluation'
+    | '/_authenticated/follow-up'
     | '/_authenticated/my-tickets'
     | '/_authenticated/overview'
+    | '/_authenticated/resolved'
     | '/_authenticated/review-queue'
+    | '/_authenticated/system-performance'
     | '/_authenticated/admin/agents'
     | '/_authenticated/admin/settings'
+    | '/_authenticated/departments/$slug'
+    | '/_authenticated/employees/$id'
     | '/_authenticated/tickets/$id'
+    | '/_authenticated/departments/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -277,6 +365,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAccountRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/assistant': {
+      id: '/_authenticated/assistant'
+      path: '/assistant'
+      fullPath: '/assistant'
+      preLoaderRoute: typeof AuthenticatedAssistantRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/audit-log': {
       id: '/_authenticated/audit-log'
       path: '/audit-log'
@@ -298,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEvaluationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/follow-up': {
+      id: '/_authenticated/follow-up'
+      path: '/follow-up'
+      fullPath: '/follow-up'
+      preLoaderRoute: typeof AuthenticatedFollowUpRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/my-tickets': {
       id: '/_authenticated/my-tickets'
       path: '/my-tickets'
@@ -312,11 +414,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOverviewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/resolved': {
+      id: '/_authenticated/resolved'
+      path: '/resolved'
+      fullPath: '/resolved'
+      preLoaderRoute: typeof AuthenticatedResolvedRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/review-queue': {
       id: '/_authenticated/review-queue'
       path: '/review-queue'
       fullPath: '/review-queue'
       preLoaderRoute: typeof AuthenticatedReviewQueueRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/system-performance': {
+      id: '/_authenticated/system-performance'
+      path: '/system-performance'
+      fullPath: '/system-performance'
+      preLoaderRoute: typeof AuthenticatedSystemPerformanceRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/agents': {
@@ -333,6 +449,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/departments/': {
+      id: '/_authenticated/departments/'
+      path: '/departments'
+      fullPath: '/departments/'
+      preLoaderRoute: typeof AuthenticatedDepartmentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/departments/$slug': {
+      id: '/_authenticated/departments/$slug'
+      path: '/departments/$slug'
+      fullPath: '/departments/$slug'
+      preLoaderRoute: typeof AuthenticatedDepartmentsSlugRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/employees/$id': {
+      id: '/_authenticated/employees/$id'
+      path: '/employees/$id'
+      fullPath: '/employees/$id'
+      preLoaderRoute: typeof AuthenticatedEmployeesIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tickets/$id': {
       id: '/_authenticated/tickets/$id'
       path: '/tickets/$id'
@@ -345,28 +482,42 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+  AuthenticatedAssistantRoute: typeof AuthenticatedAssistantRoute
   AuthenticatedAuditLogRoute: typeof AuthenticatedAuditLogRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEvaluationRoute: typeof AuthenticatedEvaluationRoute
+  AuthenticatedFollowUpRoute: typeof AuthenticatedFollowUpRoute
   AuthenticatedMyTicketsRoute: typeof AuthenticatedMyTicketsRoute
   AuthenticatedOverviewRoute: typeof AuthenticatedOverviewRoute
+  AuthenticatedResolvedRoute: typeof AuthenticatedResolvedRoute
   AuthenticatedReviewQueueRoute: typeof AuthenticatedReviewQueueRoute
+  AuthenticatedSystemPerformanceRoute: typeof AuthenticatedSystemPerformanceRoute
   AuthenticatedAdminAgentsRoute: typeof AuthenticatedAdminAgentsRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
+  AuthenticatedDepartmentsSlugRoute: typeof AuthenticatedDepartmentsSlugRoute
+  AuthenticatedEmployeesIdRoute: typeof AuthenticatedEmployeesIdRoute
   AuthenticatedTicketsIdRoute: typeof AuthenticatedTicketsIdRoute
+  AuthenticatedDepartmentsIndexRoute: typeof AuthenticatedDepartmentsIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+  AuthenticatedAssistantRoute: AuthenticatedAssistantRoute,
   AuthenticatedAuditLogRoute: AuthenticatedAuditLogRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEvaluationRoute: AuthenticatedEvaluationRoute,
+  AuthenticatedFollowUpRoute: AuthenticatedFollowUpRoute,
   AuthenticatedMyTicketsRoute: AuthenticatedMyTicketsRoute,
   AuthenticatedOverviewRoute: AuthenticatedOverviewRoute,
+  AuthenticatedResolvedRoute: AuthenticatedResolvedRoute,
   AuthenticatedReviewQueueRoute: AuthenticatedReviewQueueRoute,
+  AuthenticatedSystemPerformanceRoute: AuthenticatedSystemPerformanceRoute,
   AuthenticatedAdminAgentsRoute: AuthenticatedAdminAgentsRoute,
   AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
+  AuthenticatedDepartmentsSlugRoute: AuthenticatedDepartmentsSlugRoute,
+  AuthenticatedEmployeesIdRoute: AuthenticatedEmployeesIdRoute,
   AuthenticatedTicketsIdRoute: AuthenticatedTicketsIdRoute,
+  AuthenticatedDepartmentsIndexRoute: AuthenticatedDepartmentsIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

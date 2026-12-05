@@ -114,13 +114,16 @@ export function SvrProvider({ children }: { children: React.ReactNode }) {
   }, [locale, setDir])
 
   const refreshSettings = useCallback(async () => {
+    if (user && user.role !== 'admin' && user.role !== 'supervisor') {
+      return
+    }
     try {
       const s = await api.getSettings()
       setSettings(s)
     } catch {
       // Unauthenticated or non-admin/supervisor fallback handled by auth state
     }
-  }, [])
+  }, [user])
 
   const refreshReviewBadge = useCallback(async () => {
     try {
@@ -135,9 +138,10 @@ export function SvrProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await api.me()
       setUser(me)
+      const isLead = me.role === 'admin' || me.role === 'supervisor'
       const [s] = await Promise.all([
-        api.getSettings().catch(() => null),
-        me.role === 'admin' || me.role === 'supervisor'
+        isLead ? api.getSettings().catch(() => null) : Promise.resolve(null),
+        isLead
           ? api
               .listTickets({ limit: 1 })
               .then((r) => setReviewBadgeCount(r.human_review_count))
@@ -145,6 +149,7 @@ export function SvrProvider({ children }: { children: React.ReactNode }) {
           : Promise.resolve(null),
       ])
       if (s) setSettings(s)
+      else setSettings(null)
       return me
     } catch {
       setUser(null)

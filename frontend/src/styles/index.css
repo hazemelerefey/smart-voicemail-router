@@ -12,6 +12,22 @@
   }
   html {
     @apply overflow-x-hidden;
+    font-family: var(--font-sans);
+  }
+  [dir='rtl'],
+  [dir='rtl'] * {
+    letter-spacing: 0 !important;
+  }
+  [dir='rtl'] body,
+  [dir='rtl'] p,
+  [dir='rtl'] span,
+  [dir='rtl'] li {
+    line-height: 1.65;
+  }
+  [dir='rtl'] h1,
+  [dir='rtl'] h2,
+  [dir='rtl'] h3 {
+    line-height: 1.35;
   }
   body {
     @apply min-h-svh w-full bg-background text-foreground has-[div[data-variant='inset']]:bg-sidebar;

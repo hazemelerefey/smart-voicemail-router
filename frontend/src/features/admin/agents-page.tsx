@@ -283,6 +283,7 @@ export function AdminAgentsPage() {
                       </TableCell>
                       <TableCell>
                         <Select
+                          aria-label={labelForCategory(m.category, locale)}
                           value={m.skill_name}
                           onValueChange={(val) =>
                             setMappings((prev) =>
@@ -290,7 +291,7 @@ export function AdminAgentsPage() {
                             )
                           }
                         >
-                          <SelectTrigger className='w-48'><SelectValue /></SelectTrigger>
+                          <SelectTrigger className='w-48' aria-label={labelForCategory(m.category, locale)}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {SKILL_OPTIONS.map((sk) => (
                               <SelectItem key={sk} value={sk}>{sk}</SelectItem>
@@ -318,7 +319,7 @@ export function AdminAgentsPage() {
           <form onSubmit={handleSaveAgent} className='space-y-4'>
             <div className='grid gap-1.5'>
               <Label htmlFor='agent-name'>{L('Agent Name', 'الاسم')}</Label>
-              <Input id='agent-name' value={name} onChange={(e) => setName(e.target.value)} required />
+              <Input aria-label={L('Agent Name', 'الاسم')} id='agent-name' value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div className='grid gap-2'>
               <Label>{L('Skills', 'المهارات')}</Label>
@@ -335,6 +336,7 @@ export function AdminAgentsPage() {
               <div className='grid gap-1.5'>
                 <Label htmlFor='agent-cap'>{L('Capacity', 'السعة')}</Label>
                 <Input
+                  aria-label={L('Capacity', 'السعة')}
                   id='agent-cap'
                   type='number'
                   min={1}
@@ -346,6 +348,7 @@ export function AdminAgentsPage() {
               <div className='grid gap-1.5'>
                 <Label htmlFor='agent-order'>{L('Assignment Order', 'الترتيب')}</Label>
                 <Input
+                  aria-label={L('Assignment Order', 'الترتيب')}
                   id='agent-order'
                   type='number'
                   min={1}

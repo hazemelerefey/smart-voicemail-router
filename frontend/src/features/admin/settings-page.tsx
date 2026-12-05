@@ -164,6 +164,7 @@ export function AdminSettingsPage() {
                   <div className='grid gap-1.5'>
                     <Label htmlFor='cfg-thresh'>{L('Human Review Confidence Threshold (0..1)', 'حد الثقة للمراجعة البشرية')}</Label>
                     <Input
+                      aria-label={L('Human Review Confidence Threshold (0..1)', 'حد الثقة للمراجعة البشرية')}
                       id='cfg-thresh'
                       type='number'
                       step='0.05'
@@ -177,6 +178,7 @@ export function AdminSettingsPage() {
                     <div className='grid gap-1.5'>
                       <Label htmlFor='cfg-ret'>{L('Retention Days', 'أيام الاحتفاظ بالبيانات')}</Label>
                       <Input
+                        aria-label={L('Retention Days', 'أيام الاحتفاظ بالبيانات')}
                         id='cfg-ret'
                         type='number'
                         min={1}
@@ -188,6 +190,7 @@ export function AdminSettingsPage() {
                     <div className='grid gap-1.5'>
                       <Label htmlFor='cfg-sample'>{L('Weekly Quality Sample Rate', 'نسبة عينة الجودة')}</Label>
                       <Input
+                        aria-label={L('Weekly Quality Sample Rate', 'نسبة عينة الجودة')}
                         id='cfg-sample'
                         type='number'
                         step='0.01'
@@ -210,7 +213,7 @@ export function AdminSettingsPage() {
               <CardHeader>
                 <CardTitle className='flex items-center gap-2'>
                   {autoRoutingEnabled ? (
-                    <ShieldCheck className='size-5 text-[#00C853]' />
+                    <ShieldCheck className='size-5 text-status-success' />
                   ) : (
                     <ShieldOff className='size-5 text-destructive' />
                   )}

@@ -71,7 +71,7 @@ export function MonitoringAlertsPopover({ alerts, locale }: MonitoringAlertsPopo
           <span className='hidden sm:inline'>{isAr ? 'التنبيهات' : 'Alerts'}</span>
           <Badge
             variant={hasCritical ? 'destructive' : 'secondary'}
-            className='h-5 min-w-5 justify-center px-1.5 font-mono text-[11px] tabular-nums'
+            className='h-5 min-w-5 justify-center px-1.5 font-mono text-xs tabular-nums'
           >
             {alerts.length}
           </Badge>
@@ -101,10 +101,10 @@ export function MonitoringAlertsPopover({ alerts, locale }: MonitoringAlertsPopo
                 />
                 <div className='min-w-0 flex-1 space-y-1'>
                   <div className='flex items-center justify-between gap-2'>
-                    <p className='text-xs font-semibold leading-none'>{copy.title}</p>
+                    <p className='text-xs font-medium leading-snug'>{copy.title}</p>
                     <Badge
                       variant={isCrit ? 'destructive' : 'secondary'}
-                      className='px-1.5 py-0 text-[10px] uppercase'
+                      className='px-2 py-0.5 text-xs'
                     >
                       {isCrit
                         ? isAr

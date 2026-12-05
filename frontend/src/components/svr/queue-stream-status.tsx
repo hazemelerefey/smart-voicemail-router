@@ -21,9 +21,9 @@ function SignalBars({ status }: { status: WsStatus }) {
   const activeCount = status === 'connected' ? 3 : status === 'connecting' || status === 'reconnecting' ? 2 : 1
   const activeColor =
     status === 'connected'
-      ? 'fill-blue-600 dark:fill-sky-400'
+      ? 'fill-status-success'
       : status === 'connecting' || status === 'reconnecting'
-        ? 'fill-amber-600 dark:fill-amber-400'
+        ? 'fill-status-warning'
         : 'fill-muted-foreground'
 
   return (
@@ -38,42 +38,30 @@ function SignalBars({ status }: { status: WsStatus }) {
 function describeFeedItem(item: WsFeedItem, isAr: boolean): {
   title: string
   subtitle: string
-  to: '/tickets/$id' | '/admin/settings' | '/dashboard'
+  to: '/tickets/$id' | '/admin/settings' | '/departments'
   ticketId?: string
 } {
   const ev = item.event
   if (ev.type === 'settings_updated' || ev.type === 'settings.updated') {
     return {
-      title: isAr ? 'تم تحديث إعدادات التوجيه' : 'Routing settings updated',
-      subtitle: isAr ? 'تطبق الحدود الجديدة على التذاكر الواردة' : 'Updated configuration active',
+      title: isAr ? 'تم تحديث إعدادات التشغيل' : 'Settings updated',
+      subtitle: isAr ? 'الإعدادات الجديدة مفعلة الآن' : 'Updated preferences active',
       to: '/admin/settings',
     }
   }
-  const shortId = ev.ticket_id ? `#${ev.ticket_id.slice(0, 8)}` : ''
-  const title =
-    ev.type === 'ticket_stage_update'
-      ? isAr
-        ? `تحديث مرحلة المعالجة ${shortId}`
-        : `Pipeline stage ${shortId}`
-      : isAr
-        ? `تحديث التذكرة ${shortId}`
-        : `Ticket updated ${shortId}`
+  const shortId = ev.ticket_id ? `#${ev.ticket_id.slice(0, 4).toUpperCase()}` : ''
+  const title = isAr ? `تحديث الحالة ${shortId}` : `Case update ${shortId}`
   const parts: string[] = []
-  if (typeof ev.stage === 'string' && ev.stage) parts.push(ev.stage)
-  if (typeof ev.status === 'string' && ev.status) parts.push(ev.status)
+  if (typeof ev.status === 'string' && ev.status) parts.push(ev.status.replace(/_/g, ' '))
   if (typeof ev.queue_priority === 'string' && ev.queue_priority) parts.push(ev.queue_priority)
-  const subtitle = parts.length > 0 ? parts.join(' · ') : ev.type
+  const subtitle = parts.length > 0 ? parts.join(' · ') : (isAr ? 'تحديث مباشر' : 'Live update')
 
   if (ev.ticket_id) {
     return { title, subtitle, to: '/tickets/$id', ticketId: ev.ticket_id }
   }
-  return { title, subtitle, to: '/dashboard' }
+  return { title, subtitle, to: '/departments' }
 }
 
-/**
- * Interactive WebSocket stream status button + real-time Live Activity Feed popover.
- * Displays live operational events from /ws/queue (ticket stages, routing updates, settings).
- */
 export function QueueStreamStatus() {
   const {
     locale,
@@ -91,11 +79,11 @@ export function QueueStreamStatus() {
     wsStatus === 'connected'
       ? isAr
         ? 'متصل'
-        : 'Synced'
+        : 'Connected'
       : wsStatus === 'reconnecting' || wsStatus === 'connecting'
         ? isAr
           ? 'جاري الاتصال'
-          : 'Syncing'
+          : 'Connecting'
         : isAr
           ? 'غير متصل'
           : 'Offline'
@@ -111,14 +99,14 @@ export function QueueStreamStatus() {
           variant='outline'
           size='sm'
           className='hidden h-8 gap-2 px-2.5 text-xs font-medium md:inline-flex'
-          aria-label={isAr ? `البث المباشر: ${statusText}` : `Live queue stream: ${statusText}`}
+          aria-label={isAr ? `حالة الاتصال: ${statusText}` : `Connection status: ${statusText}`}
         >
           <SignalBars status={wsStatus} />
           <span
             className={cn(
               'font-medium',
-              wsStatus === 'connected' && 'text-blue-600 dark:text-sky-400',
-              (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-amber-600 dark:text-amber-400',
+              wsStatus === 'connected' && 'text-status-success-fg',
+              (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-status-warning-fg',
               wsStatus === 'offline' && 'text-muted-foreground'
             )}
           >
@@ -127,7 +115,7 @@ export function QueueStreamStatus() {
           {wsUnreadCount > 0 && (
             <Badge
               variant='secondary'
-              className='h-4 min-w-4 justify-center px-1 font-mono text-[10px] font-semibold tabular-nums text-blue-600 dark:text-sky-400'
+              className='h-4 min-w-4 justify-center px-1 font-mono text-xs font-medium tabular-nums text-foreground'
             >
               {wsUnreadCount}
             </Badge>
@@ -135,26 +123,26 @@ export function QueueStreamStatus() {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent align='end' className='w-96 max-w-[calc(100vw-2rem)] p-0'>
+      <PopoverContent align='end' className='w-80 max-w-[calc(100vw-2rem)] p-0 sm:w-96'>
         <div className='flex items-center justify-between border-b px-4 py-3'>
           <div className='flex items-center gap-2'>
             <SignalBars status={wsStatus} />
-            <span className='text-xs font-semibold'>
-              {isAr ? 'النشاط المباشر' : 'Live Activity'}
+            <span className='text-xs font-medium'>
+              {isAr ? 'التحديثات المباشرة' : 'Recent Updates'}
             </span>
           </div>
           <div className='flex items-center gap-2'>
             {wsConnectedAt && (
-              <span className='font-mono text-[11px] tabular-nums text-muted-foreground'>
+              <span className='font-mono text-xs tabular-nums text-muted-foreground'>
                 {formatClock(wsConnectedAt, locale)}
               </span>
             )}
             <Badge
               variant={wsStatus === 'connected' ? 'secondary' : 'outline'}
               className={cn(
-                'px-1.5 py-0 text-[10px] font-semibold uppercase',
-                wsStatus === 'connected' && 'text-blue-600 dark:text-sky-400',
-                (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-amber-600 dark:text-amber-400',
+                'px-2 py-0.5 text-xs font-medium',
+                wsStatus === 'connected' && 'text-status-success-fg',
+                (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-status-warning-fg',
                 wsStatus === 'offline' && 'text-muted-foreground'
               )}
             >
@@ -167,12 +155,12 @@ export function QueueStreamStatus() {
           {wsFeed.length === 0 ? (
             <div className='px-4 py-6 text-center'>
               <p className='text-xs font-medium text-foreground'>
-                {isAr ? 'في انتظار التحديثات المباشرة' : 'Listening for live events'}
+                {isAr ? 'متصل بالتحديثات الفورية' : 'Listening for updates'}
               </p>
-              <p className='mt-1 text-[11px] text-muted-foreground'>
+              <p className='mt-1 text-xs text-muted-foreground'>
                 {isAr
-                  ? 'ستظهر هنا تحديثات الرسائل الصوتية والتوجيه والإعدادات فور حدوثها.'
-                  : 'New voicemails, pipeline stages, and routing updates appear here in real time.'}
+                  ? 'تظهر هنا التغييرات الجديدة فور وصولها.'
+                  : 'New customer cases and updates appear here automatically.'}
               </p>
             </div>
           ) : (
@@ -180,18 +168,18 @@ export function QueueStreamStatus() {
               {wsFeed.map((item) => {
                 const info = describeFeedItem(item, isAr)
                 const content = (
-                  <div className='flex items-start justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50'>
+                  <div className='flex items-start justify-between gap-3 px-4 py-2.5 transition-colors motion-reduce:transition-none hover:bg-muted/50'>
                     <div className='min-w-0 flex-1'>
-                      <p className='truncate text-xs font-semibold text-foreground'>{info.title}</p>
-                      <p className='mt-0.5 truncate font-mono text-[11px] text-muted-foreground'>
+                      <p className='truncate text-xs font-medium text-foreground'>{info.title}</p>
+                      <p className='mt-0.5 truncate text-xs text-muted-foreground'>
                         {info.subtitle}
                       </p>
                     </div>
                     <div className='flex shrink-0 items-center gap-1.5'>
-                      <span className='font-mono text-[10px] tabular-nums text-muted-foreground'>
+                      <span className='font-mono text-xs tabular-nums text-muted-foreground'>
                         {formatClock(item.receivedAt, locale)}
                       </span>
-                      <ArrowUpRight className='size-3 text-muted-foreground' />
+                      <ArrowUpRight className='size-3.5 text-muted-foreground' />
                     </div>
                   </div>
                 )
@@ -200,7 +188,7 @@ export function QueueStreamStatus() {
                     {content}
                   </Link>
                 ) : (
-                  <Link key={item.id} to={info.to === '/tickets/$id' ? '/dashboard' : info.to} className='block'>
+                  <Link key={item.id} to={info.to === '/tickets/$id' ? '/departments' : info.to} className='block'>
                     {content}
                   </Link>
                 )
@@ -209,32 +197,29 @@ export function QueueStreamStatus() {
           )}
         </div>
 
-        <div className='flex items-center justify-between border-t px-4 py-2.5'>
-          <span className='font-mono text-[11px] text-muted-foreground'>/ws/queue</span>
-          <div className='flex items-center gap-1.5'>
-            {wsFeed.length > 0 && (
-              <Button
-                type='button'
-                variant='ghost'
-                size='sm'
-                className='h-7 gap-1 px-2 text-xs text-muted-foreground'
-                onClick={clearWsFeed}
-              >
-                <Trash2 className='size-3' />
-                <span>{isAr ? 'مسح' : 'Clear'}</span>
-              </Button>
-            )}
+        <div className='flex items-center justify-end gap-1.5 border-t px-4 py-2.5'>
+          {wsFeed.length > 0 && (
             <Button
               type='button'
-              variant='outline'
+              variant='ghost'
               size='sm'
-              className='h-7 gap-1.5 px-2.5 text-xs'
-              onClick={reconnectWs}
+              className='h-7 gap-1 px-2 text-xs text-muted-foreground'
+              onClick={clearWsFeed}
             >
-              <RefreshCw className='size-3' />
-              <span>{isAr ? 'إعادة اتصال' : 'Reconnect'}</span>
+              <Trash2 className='size-3.5' />
+              <span>{isAr ? 'مسح' : 'Clear'}</span>
             </Button>
-          </div>
+          )}
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='h-7 gap-1.5 px-2.5 text-xs'
+            onClick={reconnectWs}
+          >
+            <RefreshCw className='size-3.5' />
+            <span>{isAr ? 'إعادة اتصال' : 'Reconnect'}</span>
+          </Button>
         </div>
       </PopoverContent>
     </Popover>

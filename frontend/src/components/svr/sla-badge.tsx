@@ -4,24 +4,34 @@ import type { Locale } from '@/lib/i18n'
 
 const SLA_MINUTES: Record<string, number> = {
   urgent: 15,
-  high: 60,
-  normal: 240,
-  low: 1440,
+  high: 30,
+  normal: 60,
+  low: 120,
 }
 
 const SLA_PILL_BASE =
-  'inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold leading-4 tabular-nums shadow-xs'
+  'svr-tag inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border-0 px-2 py-0.5 text-[11px] font-semibold leading-4 tracking-tight shadow-sm tabular-nums'
 
-function formatDurationMinutes(absMins: number, locale: Locale): string {
-  if (absMins < 60) {
-    return locale === 'ar' ? `${absMins} د` : `${absMins}m`
+function formatCountdownSeconds(diffSeconds: number, locale: Locale): string {
+  const sign = diffSeconds < 0 ? '-' : ''
+  const abs = Math.abs(Math.trunc(diffSeconds))
+  if (abs < 3600) {
+    const mins = Math.floor(abs / 60)
+    const secs = abs % 60
+    return `${sign}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
   }
-  const hours = Math.floor(absMins / 60)
-  const mins = absMins % 60
-  if (mins === 0) {
-    return locale === 'ar' ? `${hours} س` : `${hours}h`
+  const hours = Math.floor(abs / 3600)
+  const mins = Math.floor((abs % 3600) / 60)
+  if (locale === 'ar') {
+    return mins > 0 ? `${sign}${hours} س ${mins} د` : `${sign}${hours} س`
   }
-  return locale === 'ar' ? `${hours} س ${mins} د` : `${hours}h ${mins}m`
+  return mins > 0 ? `${sign}${hours}h ${mins}m` : `${sign}${hours}h`
+}
+
+function formatResponseMins(seconds: number | null | undefined, locale: Locale): string {
+  if (seconds === null || seconds === undefined) return ''
+  const mins = Math.max(0, Math.round(seconds / 60))
+  return locale === 'ar' ? ` (${mins} د)` : ` (${mins}m)`
 }
 
 export function SlaCountdownBadge({
@@ -29,71 +39,103 @@ export function SlaCountdownBadge({
   priority,
   status,
   locale,
+  slaDueAt,
+  slaTargetMinutes,
+  slaState,
+  firstCallbackAt,
+  responseTimeSeconds,
+  slaDelaySeconds,
+  slaRemainingSeconds,
 }: {
   createdAt: string
   priority: string | null | undefined
   status: string
   locale: Locale
+  slaDueAt?: string | null
+  slaTargetMinutes?: number | null
+  slaState?: string | null
+  firstCallbackAt?: string | null
+  responseTimeSeconds?: number | null
+  slaDelaySeconds?: number | null
+  slaRemainingSeconds?: number | null
 }) {
+  const isFrozen = Boolean(firstCallbackAt) || status === 'resolved' || status === 'closed'
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
+    if (isFrozen) return
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [isFrozen])
 
-  if (status === 'resolved' || status === 'closed') {
+  if (isFrozen) {
+    const breached =
+      slaState === 'breached' || (typeof slaDelaySeconds === 'number' && slaDelaySeconds > 0)
+    if (breached) {
+      const delaySec =
+        typeof slaDelaySeconds === 'number' && slaDelaySeconds > 0
+          ? -slaDelaySeconds
+          : typeof slaRemainingSeconds === 'number' && slaRemainingSeconds < 0
+            ? slaRemainingSeconds
+            : -60
+      return (
+        <span className={`${SLA_PILL_BASE} bg-[#FF1744] text-white`}>
+          <Clock className='size-3 shrink-0' />
+          <bdi dir='ltr'>
+            {locale === 'ar' ? 'متأخر' : 'Overdue'} {formatCountdownSeconds(delaySec, locale)}
+          </bdi>
+        </span>
+      )
+    }
     return (
-      <span className={`${SLA_PILL_BASE} border border-border bg-muted/60 font-sans font-medium text-muted-foreground`}>
+      <span className={`${SLA_PILL_BASE} bg-[#00C853] text-white`}>
         <Clock className='size-3 shrink-0' />
-        <span>{locale === 'ar' ? 'تم ضمن المهلة' : 'SLA Met'}</span>
+        <span>
+          {locale === 'ar' ? 'ضمن المهلة' : 'On time'}
+          {formatResponseMins(responseTimeSeconds, locale)}
+        </span>
       </span>
     )
   }
 
-  const targetMins = SLA_MINUTES[(priority ?? 'normal').toLowerCase()] ?? 240
-  const createdMs = Date.parse(createdAt)
-  if (!Number.isFinite(createdMs)) return null
+  let deadlineMs: number
+  if (slaDueAt) {
+    deadlineMs = Date.parse(slaDueAt)
+  } else {
+    const createdMs = Date.parse(createdAt)
+    const targetMins = slaTargetMinutes ?? SLA_MINUTES[(priority ?? 'normal').toLowerCase()] ?? 60
+    deadlineMs = createdMs + targetMins * 60_000
+  }
+  if (!Number.isFinite(deadlineMs)) {
+    return null
+  }
 
-  const deadlineMs = createdMs + targetMins * 60_000
-  const diffMins = Math.round((deadlineMs - nowMs) / 60_000)
+  const diffSec = Math.floor((deadlineMs - nowMs) / 1000)
 
-  if (diffMins <= 0) {
-    const overdue = Math.abs(diffMins)
+  if (diffSec < 0) {
     return (
       <span className={`${SLA_PILL_BASE} bg-[#FF1744] text-white`}>
         <Clock className='size-3 shrink-0' />
-        <span>
-          {locale === 'ar'
-            ? `تجاوز +${formatDurationMinutes(overdue, locale)}`
-            : `Breached +${formatDurationMinutes(overdue, locale)}`}
-        </span>
+        <bdi dir='ltr'>
+          {locale === 'ar' ? 'تأخير' : 'Overdue'} {formatCountdownSeconds(diffSec, locale)}
+        </bdi>
       </span>
     )
   }
 
-  const nearBreach = diffMins <= Math.max(5, Math.round(targetMins * 0.25))
-  if (nearBreach) {
+  if (diffSec <= 300) {
     return (
       <span className={`${SLA_PILL_BASE} bg-[#EF6C00] text-white`}>
         <Clock className='size-3 shrink-0' />
-        <span>
-          {locale === 'ar'
-            ? `متبقي ${formatDurationMinutes(diffMins, locale)}`
-            : `${formatDurationMinutes(diffMins, locale)} left`}
-        </span>
+        <bdi dir='ltr'>{formatCountdownSeconds(diffSec, locale)}</bdi>
       </span>
     )
   }
 
   return (
-    <span className={`${SLA_PILL_BASE} border border-border bg-muted/50 font-medium text-muted-foreground`}>
+    <span className={`${SLA_PILL_BASE} bg-[#0288D1] text-white`}>
       <Clock className='size-3 shrink-0' />
-      <span>
-        {locale === 'ar'
-          ? `متبقي ${formatDurationMinutes(diffMins, locale)}`
-          : `${formatDurationMinutes(diffMins, locale)} left`}
-      </span>
+      <bdi dir='ltr'>{formatCountdownSeconds(diffSec, locale)}</bdi>
     </span>
   )
 }

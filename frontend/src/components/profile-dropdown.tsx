@@ -49,9 +49,9 @@ export function ProfileDropdown() {
       <DropdownMenuContent className='w-56' align='end' forceMount>
         <DropdownMenuLabel className='font-normal'>
           <div className='flex flex-col gap-1.5'>
-            <p className='text-sm leading-none font-medium'>{user.full_name}</p>
-            <p className='text-xs leading-none text-muted-foreground'>
-              {user.role.toUpperCase()} · {user.email}
+            <p className='text-sm leading-snug font-medium'>{user.full_name}</p>
+            <p className='text-xs leading-snug text-muted-foreground'>
+              {user.role} · {user.email}
             </p>
           </div>
         </DropdownMenuLabel>

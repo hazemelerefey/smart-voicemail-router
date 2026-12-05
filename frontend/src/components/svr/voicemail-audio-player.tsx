@@ -127,16 +127,16 @@ export function VoicemailAudioPlayer({
 
         <div className='relative flex flex-1 items-center'>
           <input
+            aria-label='Seek voicemail audio'
             type='range'
             min={0}
             max={effectiveDuration > 0 ? effectiveDuration : 1}
             step={0.1}
             value={Math.min(currentTime, effectiveDuration || 1)}
             onChange={(e) => handleSeek(Number(e.target.value))}
-            aria-label='Seek voicemail audio'
-            className='h-1.5 w-full cursor-pointer appearance-none rounded-full accent-[#2979FF]'
+            className='h-1.5 w-full cursor-pointer appearance-none rounded-full accent-primary'
             style={{
-              background: `linear-gradient(to right, #2979FF ${progressPct}%, rgb(148 163 184 / 0.3) ${progressPct}%)`,
+              background: `linear-gradient(to right, var(--primary) ${progressPct}%, var(--border) ${progressPct}%)`,
             }}
           />
         </div>
@@ -148,7 +148,7 @@ export function VoicemailAudioPlayer({
         size='sm'
         onClick={cycleSpeed}
         aria-label={`Playback speed ${SPEEDS[speedIdx]}x`}
-        className='h-7 shrink-0 px-2 font-mono text-[11px] font-semibold text-muted-foreground hover:text-foreground'
+        className='h-7 shrink-0 px-2 font-mono text-xs font-medium text-muted-foreground hover:text-foreground'
       >
         {SPEEDS[speedIdx]}x
       </Button>

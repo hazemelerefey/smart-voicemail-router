@@ -101,12 +101,10 @@ export function PriorityScoreAvatar({
       title={`Priority ${labelText}${bucket ? ` - ${bucket}` : ''}`}
     >
       <svg viewBox='0 0 44 44' className='size-full' aria-hidden='true'>
-        {/* Precision corner geometric hatch motif */}
         <g className={pal.motif} strokeWidth='1.1' strokeLinecap='round'>
           <path d='M-2 12 L12 -2 M-2 20 L20 -2 M24 46 L46 24 M32 46 L46 32' />
         </g>
 
-        {/* Top acoustic bracket accent for urgent/high */}
         {(bucket === 'urgent' || bucket === 'high') && (
           <path
             d='M14 7.5 L22 4.5 L30 7.5'
@@ -118,7 +116,6 @@ export function PriorityScoreAvatar({
           />
         )}
 
-        {/* Sculpted vector numeral */}
         <text
           x='22'
           y='25.5'
@@ -131,7 +128,6 @@ export function PriorityScoreAvatar({
           {labelText}
         </text>
 
-        {/* 6-segment priority intensity meter along bottom */}
         <g transform='translate(6, 35)'>
           {[0, 1, 2, 3, 4, 5].map((idx) => (
             <rect

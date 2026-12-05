@@ -251,7 +251,7 @@ export function VoicemailIntakeSheet({
                   </span>
                   <div className='h-2 w-24 overflow-hidden rounded-full bg-muted'>
                     <div
-                      className='h-full bg-emerald-500 transition-all duration-75'
+                      className='h-full bg-status-success transition-[width] duration-75 motion-reduce:transition-none'
                       style={{ width: `${Math.max(8, audioLevel)}%` }}
                     />
                   </div>
@@ -265,6 +265,7 @@ export function VoicemailIntakeSheet({
               {L('Or select audio file (WAV, MP3, M4A)', 'أو اختر ملفا صوتيا (WAV, MP3, M4A)')}
             </Label>
             <Input
+              aria-label={L('Select voicemail audio file', 'اختر ملف البريد الصوتي')}
               id='voicemail-file-input'
               type='file'
               accept='.wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4'
