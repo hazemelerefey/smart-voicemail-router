@@ -322,10 +322,12 @@ function SidebarInset({ className, ...props }: React.ComponentProps<'div'>) {
 
 function SidebarInput({
   className,
+  'aria-label': ariaLabel = 'Search navigation',
   ...props
 }: React.ComponentProps<typeof Input>) {
   return (
     <Input
+      aria-label={ariaLabel}
       data-slot='sidebar-input'
       data-sidebar='input'
       className={cn('h-8 w-full bg-background shadow-none', className)}

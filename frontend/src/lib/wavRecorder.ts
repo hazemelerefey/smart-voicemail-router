@@ -2,6 +2,7 @@
 
 const TARGET_SAMPLE_RATE = 16000;
 export const MAX_RECORDING_SECONDS = 60;
+export const CALLBACK_MAX_RECORDING_SECONDS = 600;
 const WORKLET_MODULE_PATH = "/svr-pcm-recorder-worklet.js";
 
 export type MicrophoneErrorCode =
@@ -24,6 +25,7 @@ export class MicrophoneError extends Error {
 
 export interface RecorderOptions {
   onLevel?: (rms: number) => void;
+  filePrefix?: string;
 }
 
 export interface RecordingResult {
@@ -156,6 +158,7 @@ export class BrowserWavRecorder {
   private sampleRate = 48000;
   private active = false;
   private onLevel?: (rms: number) => void;
+  private filePrefix = "voicemail-recording";
 
   private cleanupAudioGraph(): void {
     if (this.workletNode) {
@@ -217,6 +220,7 @@ export class BrowserWavRecorder {
 
     this.chunks = [];
     this.onLevel = options?.onLevel;
+    this.filePrefix = options?.filePrefix || "voicemail-recording";
 
     try {
       try {
@@ -224,8 +228,8 @@ export class BrowserWavRecorder {
           audio: {
             channelCount: 1,
             echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
+            noiseSuppression: true,
+            autoGainControl: true,
           },
         });
       } catch (constraintErr) {
@@ -313,7 +317,7 @@ export class BrowserWavRecorder {
     const { blob, durationSeconds } = encodeMonoWav16k(this.chunks, this.sampleRate);
     this.chunks = [];
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const file = new File([blob], `voicemail-recording-${stamp}.wav`, {
+    const file = new File([blob], `${this.filePrefix}-${stamp}.wav`, {
       type: "audio/wav",
     });
     return { blob, file, durationSeconds };

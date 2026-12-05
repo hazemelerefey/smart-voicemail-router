@@ -34,6 +34,9 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
     } else if (pathname.startsWith('/evaluation')) page = locale === 'ar' ? 'تقييم النماذج' : 'Model Evaluation'
     else if (pathname.startsWith('/audit-log')) page = locale === 'ar' ? 'سجل المراجعة' : 'Audit Log'
     else if (pathname.startsWith('/my-tickets')) page = locale === 'ar' ? 'تذاكري' : 'My Tickets'
+    else if (pathname.startsWith('/resolved')) page = locale === 'ar' ? 'التذاكر المحلولة' : 'Resolved Cases'
+    else if (pathname.startsWith('/follow-up')) page = locale === 'ar' ? 'قائمة المتابعة' : 'Follow-Up Queue'
+    else if (pathname.startsWith('/assistant')) page = locale === 'ar' ? 'المساعد الذكي' : 'AI Assistant'
     else if (pathname.startsWith('/tickets/')) page = locale === 'ar' ? 'تفاصيل التذكرة' : 'Ticket Detail'
     else if (pathname.startsWith('/admin/agents')) page = locale === 'ar' ? 'الوكلاء والمهارات' : 'Agents & Skills'
     else if (pathname.startsWith('/admin/settings')) page = locale === 'ar' ? 'إعدادات التوجيه' : 'Routing Settings'
@@ -74,7 +77,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
             {settings && !settings.auto_routing_enabled && (
               <div
                 role='alert'
-                className='flex flex-wrap items-center justify-between gap-2 border-b border-[#D50000]/30 dark:border-[#FF5252]/40 bg-transparent px-4 py-2.5 text-sm font-semibold text-[#D50000] dark:text-[#FF5252]'
+                className='flex flex-wrap items-center justify-between gap-2 border-b border-status-urgent/35 bg-status-urgent-bg px-4 py-2.5 text-sm font-medium text-status-urgent-fg'
               >
                 <div className='flex items-center gap-2'>
                   <ShieldOff className='size-4 shrink-0' />
@@ -87,7 +90,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
                 )}
               </div>
             )}
-            <div id='main-workspace' className='flex-1'>
+            <div id='main-workspace' className='flex min-h-0 flex-1 flex-col'>
               {children ?? <Outlet />}
             </div>
           </SidebarInset>

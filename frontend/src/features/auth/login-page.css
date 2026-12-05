@@ -597,7 +597,7 @@
   height: 52px;
   border-radius: 12px;
   border: 1px solid var(--line2);
-  color: #f3f1ea;
+  color: var(--primary-foreground);
   font: 600 15px var(--ui);
   display: flex;
   align-items: center;
@@ -613,17 +613,15 @@
   inset: 0;
   border-radius: 11px;
   z-index: -1;
-  background:
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 7px),
-    linear-gradient(#0c0e10, #030405);
+  background: var(--primary);
 }
 
 .svr-login .go:hover {
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: var(--ring);
 }
 
 .svr-login[data-theme='light'] .go:hover {
-  border-color: rgba(11, 18, 23, 0.45);
+  border-color: var(--ring);
 }
 
 .svr-login .go:active {
@@ -702,7 +700,7 @@
   right: 12px;
   bottom: 0;
   height: 2px;
-  background: #00D1D1;
+  background: var(--brand-accent);
   transform: scaleX(0);
   transform-origin: left;
   border-radius: 2px;

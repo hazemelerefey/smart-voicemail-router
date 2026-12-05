@@ -105,7 +105,7 @@ export function SvrCrosshairChart({
           </svg>
           {cursor.xLabel && (
             <div
-              className='pointer-events-none absolute z-30 -translate-x-1/2 whitespace-nowrap rounded-[2px] bg-[var(--chart-pill-bg)] px-2 py-0.5 text-[11px] font-semibold leading-tight tracking-tight text-[var(--chart-pill-fg)] shadow-sm'
+              className='pointer-events-none absolute z-30 -translate-x-1/2 whitespace-nowrap rounded-sm bg-[var(--chart-pill-bg)] px-2 py-0.5 text-xs font-medium leading-tight text-[var(--chart-pill-fg)] shadow-sm'
               style={{ left: cursor.x, top: cursor.plotTop + cursor.plotHeight + 4 }}
             >
               <span
@@ -116,7 +116,7 @@ export function SvrCrosshairChart({
             </div>
           )}
           <div
-            className='pointer-events-none absolute z-30 -translate-x-full -translate-y-1/2 whitespace-nowrap rounded-[2px] bg-[var(--chart-pill-bg)] px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-tight tabular-nums text-[var(--chart-pill-fg)] shadow-sm'
+            className='pointer-events-none absolute z-30 -translate-x-full -translate-y-1/2 whitespace-nowrap rounded-sm bg-[var(--chart-pill-bg)] px-1.5 py-0.5 font-mono text-xs font-medium leading-tight tabular-nums text-[var(--chart-pill-fg)] shadow-sm'
             style={{ left: Math.max(36, cursor.plotLeft - 4), top: cursor.y }}
           >
             {cursor.yLabel}

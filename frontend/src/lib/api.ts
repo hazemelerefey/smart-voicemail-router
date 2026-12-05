@@ -2,28 +2,44 @@
 /* Cookie-only session auth; zero browser web-storage token writes; zero secrets */
 
 import type {
+  AgentChatSessionDetailResponse,
+  AgentChatSessionListResponse,
   AgentCreateRequest,
   AgentMemoryStatsResponse,
   AgentResponse,
   AgentUpdateRequest,
+  AssistantNotificationItem,
+  AssistantNotificationListResponse,
   AuditLogListResponse,
   AuthResponse,
+  CallbackCallResponse,
+  CallbackFinishResponse,
+  CallbackReportListResponse,
+  CallbackStartResponse,
   CorrectionApplyRequest,
   CorrectionPreviewRequest,
   CorrectionPreviewResponse,
+  DepartmentSummary,
+  EmployeePerformance,
   EvalRunResponse,
   ModelsTelemetryResponse,
   MonitoringSummaryResponse,
+  ObserverSweepResponse,
   PatchTicketRequest,
   ScriptTemplateResponse,
   ScriptTemplateUpdateRequest,
+  SendChatMessageResponse,
   SettingsResponse,
   SettingsUpdateRequest,
   SkillMappingListResponse,
+  SolutionMemoryListResponse,
+  SystemPerformanceResponse,
   TicketDetail,
+  TicketE2ETraceResponse,
   TicketListResponse,
   UserResponse,
   VoicemailUploadResponse,
+  WorkforceOverviewResponse,
 } from "./types";
 
 const CONFIGURED_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
@@ -207,6 +223,7 @@ export const api = {
     category?: string;
     status?: string;
     assigned_agent_id?: string;
+    department_id?: string;
     needs_human_review?: boolean;
     review_reason?: string;
     q?: string;
@@ -242,9 +259,21 @@ export const api = {
     });
   },
 
-  // Agents
-  listAgents(): Promise<AgentResponse[]> {
-    return request<AgentResponse[]>("/api/agents");
+  // Agents & Departments Workforce KPIs
+  listAgents(departmentId?: string): Promise<AgentResponse[]> {
+    return request<AgentResponse[]>(`/api/agents${buildQuery({ department_id: departmentId })}`);
+  },
+
+  listDepartments(): Promise<WorkforceOverviewResponse> {
+    return request<WorkforceOverviewResponse>("/api/departments");
+  },
+
+  getDepartment(slugOrId: string): Promise<DepartmentSummary> {
+    return request<DepartmentSummary>(`/api/departments/${encodeURIComponent(slugOrId)}`);
+  },
+
+  getEmployeePerformance(agentId: string): Promise<EmployeePerformance> {
+    return request<EmployeePerformance>(`/api/employees/${encodeURIComponent(agentId)}/performance`);
   },
 
   createAgent(payload: AgentCreateRequest): Promise<AgentResponse> {
@@ -301,6 +330,10 @@ export const api = {
     return request<MonitoringSummaryResponse>("/api/monitoring/summary");
   },
 
+  getSystemPerformance(): Promise<SystemPerformanceResponse> {
+    return request<SystemPerformanceResponse>("/api/system-performance");
+  },
+
   getModelsTelemetry(): Promise<ModelsTelemetryResponse> {
     return request<ModelsTelemetryResponse>("/api/monitoring/models");
   },
@@ -327,5 +360,163 @@ export const api = {
 
   auditExportUrl(format: "csv" | "json"): string {
     return apiUrl(`/api/audit-logs/export?format=${format}`);
+  },
+
+  // Callbacks & Outcome Reports
+  startCallback(ticketId: string): Promise<CallbackStartResponse> {
+    return request<CallbackStartResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/callbacks/start`,
+      { method: "POST" }
+    );
+  },
+
+  finishCallback(
+    ticketId: string,
+    callId: string,
+    payload: { outcome: "resolved" | "follow_up"; specialistNote?: string; file?: File | null }
+  ): Promise<CallbackFinishResponse> {
+    const fd = new FormData();
+    fd.append("outcome", payload.outcome);
+    if (payload.specialistNote) {
+      fd.append("specialist_note", payload.specialistNote);
+    }
+    if (payload.file) {
+      fd.append("file", payload.file);
+    }
+    return request<CallbackFinishResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/callbacks/${encodeURIComponent(callId)}/finish`,
+      { method: "POST", formData: fd }
+    );
+  },
+
+  cancelCallback(ticketId: string, callId: string): Promise<CallbackCallResponse> {
+    return request<CallbackCallResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/callbacks/${encodeURIComponent(callId)}/cancel`,
+      { method: "POST" }
+    );
+  },
+
+  listTicketCallbacks(ticketId: string): Promise<CallbackCallResponse[]> {
+    return request<CallbackCallResponse[]>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/callbacks`
+    );
+  },
+
+  callbackAudioUrl(callId: string): string {
+    return apiUrl(`/api/callbacks/${encodeURIComponent(callId)}/audio`);
+  },
+
+  listResolvedReports(params: {
+    category?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<CallbackReportListResponse> {
+    return request<CallbackReportListResponse>(`/api/reports/resolved${buildQuery(params)}`);
+  },
+
+  listFollowUpReports(params: {
+    category?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<CallbackReportListResponse> {
+    return request<CallbackReportListResponse>(`/api/reports/follow-up${buildQuery(params)}`);
+  },
+
+  listSolutionKnowledge(params: {
+    memory_type?: string;
+    category?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<SolutionMemoryListResponse> {
+    return request<SolutionMemoryListResponse>(`/api/assistant/knowledge${buildQuery(params)}`);
+  },
+
+  // AI Copilot & Persistent Assistant
+  listAssistantSessions(params: {
+    status_filter?: "all" | "active" | "completed";
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<AgentChatSessionListResponse> {
+    return request<AgentChatSessionListResponse>(`/api/assistant/sessions${buildQuery(params)}`);
+  },
+
+  getTicketAssistantSession(
+    ticketId: string,
+    params: { mark_read?: boolean } = {}
+  ): Promise<AgentChatSessionDetailResponse> {
+    return request<AgentChatSessionDetailResponse>(
+      `/api/assistant/sessions/by-ticket/${encodeURIComponent(ticketId)}${buildQuery(params)}`
+    );
+  },
+
+  refreshTicketAssistantBrief(ticketId: string): Promise<AgentChatSessionDetailResponse> {
+    return request<AgentChatSessionDetailResponse>(
+      `/api/assistant/sessions/by-ticket/${encodeURIComponent(ticketId)}/prewarm`,
+      { method: "POST" }
+    );
+  },
+
+  getAssistantSessionMessages(
+    sessionId: string,
+    params: { mark_read?: boolean } = {}
+  ): Promise<AgentChatSessionDetailResponse> {
+    return request<AgentChatSessionDetailResponse>(
+      `/api/assistant/sessions/${encodeURIComponent(sessionId)}/messages${buildQuery(params)}`
+    );
+  },
+
+  sendAssistantMessage(
+    sessionId: string,
+    content: string,
+    images?: string[]
+  ): Promise<SendChatMessageResponse> {
+    return request<SendChatMessageResponse>(
+      `/api/assistant/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { method: "POST", body: images && images.length > 0 ? { content, images } : { content } }
+    );
+  },
+
+  getTicketE2ETrace(ticketId: string): Promise<TicketE2ETraceResponse> {
+    return request<TicketE2ETraceResponse>(
+      `/api/assistant/tickets/${encodeURIComponent(ticketId)}/trace`
+    );
+  },
+
+  listAssistantNotifications(params: {
+    unread_only?: boolean;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<AssistantNotificationListResponse> {
+    return request<AssistantNotificationListResponse>(
+      `/api/assistant/notifications${buildQuery(params)}`
+    );
+  },
+
+  markNotificationRead(notificationId: string): Promise<AssistantNotificationItem> {
+    return request<AssistantNotificationItem>(
+      `/api/assistant/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: "POST" }
+    );
+  },
+
+  markAllNotificationsRead(): Promise<{ marked_read: number }> {
+    return request<{ marked_read: number }>("/api/assistant/notifications/read-all", {
+      method: "POST",
+    });
+  },
+
+  generateDailyBriefing(): Promise<AssistantNotificationItem> {
+    return request<AssistantNotificationItem>("/api/assistant/briefing/generate", {
+      method: "POST",
+    });
+  },
+
+  runObserverSweep(): Promise<ObserverSweepResponse> {
+    return request<ObserverSweepResponse>("/api/assistant/observer/run", {
+      method: "POST",
+    });
   },
 };

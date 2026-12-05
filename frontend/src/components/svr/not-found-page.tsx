@@ -16,7 +16,7 @@ export function NotFoundPage() {
     >
       <div className='flex flex-col items-center gap-4 max-w-md'>
         <SvrBrandMark className='size-14' />
-        <p className='font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
+        <p className='font-mono text-xs font-medium tabular-nums text-muted-foreground'>
           404
         </p>
         <h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>

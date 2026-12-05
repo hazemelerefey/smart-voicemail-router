@@ -103,7 +103,7 @@ export function AuditLogPage() {
 
       <Card className='mb-4'>
         <CardContent className='flex flex-wrap items-center gap-3 pt-4'>
-          <Select value={actionFilter} onValueChange={setActionFilter}>
+          <Select aria-label={L('Filter by action event', 'تصفية حسب الحدث')} value={actionFilter} onValueChange={setActionFilter}>
             <SelectTrigger className='w-full sm:w-64' aria-label={L('Action', 'الحدث')}>
               <span className='flex items-center gap-1 truncate'>
                 <span className='text-muted-foreground'>{L('Action', 'الحدث')}:</span>
@@ -123,9 +123,10 @@ export function AuditLogPage() {
           </Select>
 
           <Input
+            aria-label={L('Filter by user email', 'تصفية ببريد المستخدم')}
             value={actorFilter}
             onChange={(ev) => setActorFilter(ev.target.value)}
-            placeholder={L('Filter by actor email or ID...', 'تصفية باسم الفاعل...')}
+            placeholder={L('Filter by user email', 'تصفية ببريد المستخدم')}
             className='max-w-xs'
           />
 

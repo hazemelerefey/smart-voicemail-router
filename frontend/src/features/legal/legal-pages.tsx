@@ -92,11 +92,11 @@ function LegalDocumentShell({
         {/* Document Hero & Metadata */}
         <div className='border-b border-border pb-8'>
           <div className='mb-3 flex flex-wrap items-center gap-2'>
-            <Badge variant='outline' className='gap-1.5 font-mono text-[11px]'>
+            <Badge variant='outline' className='gap-1.5 font-mono text-xs'>
               <ShieldCheck className='size-3.5 text-primary' />
               <span>{doc.docId}</span>
             </Badge>
-            <span className='text-xs font-medium tracking-wide text-muted-foreground uppercase'>
+            <span className='text-xs font-medium text-muted-foreground'>
               {doc.eyebrow}
             </span>
           </div>
@@ -108,25 +108,25 @@ function LegalDocumentShell({
 
           <dl className='mt-6 grid grid-cols-2 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-4'>
             <div>
-              <dt className='text-[11px] font-medium tracking-wide text-muted-foreground uppercase'>
+              <dt className='text-xs font-medium text-muted-foreground'>
                 {isAr ? 'الإصدار' : 'Version'}
               </dt>
               <dd className='mt-1 font-mono text-sm font-semibold'>{doc.version}</dd>
             </div>
             <div>
-              <dt className='text-[11px] font-medium tracking-wide text-muted-foreground uppercase'>
+              <dt className='text-xs font-medium text-muted-foreground'>
                 {isAr ? 'تاريخ السريان' : 'Effective Date'}
               </dt>
               <dd className='mt-1 text-sm font-semibold'>{doc.effectiveDate}</dd>
             </div>
             <div>
-              <dt className='text-[11px] font-medium tracking-wide text-muted-foreground uppercase'>
+              <dt className='text-xs font-medium text-muted-foreground'>
                 {isAr ? 'الإطار التنظيمي' : 'Framework'}
               </dt>
               <dd className='mt-1 text-sm font-semibold'>{doc.framework}</dd>
             </div>
             <div>
-              <dt className='text-[11px] font-medium tracking-wide text-muted-foreground uppercase'>
+              <dt className='text-xs font-medium text-muted-foreground'>
                 {isAr ? 'نطاق التشغيل' : 'Deployment'}
               </dt>
               <dd className='mt-1 text-sm font-semibold'>{doc.deployment}</dd>
@@ -139,7 +139,7 @@ function LegalDocumentShell({
                 key={h.label}
                 className='rounded-md border border-border bg-muted/30 px-3.5 py-2.5'
               >
-                <div className='text-[11px] text-muted-foreground'>{h.label}</div>
+                <div className='text-xs text-muted-foreground'>{h.label}</div>
                 <div className='mt-0.5 text-sm font-semibold tracking-tight'>{h.value}</div>
               </div>
             ))}
@@ -147,10 +147,10 @@ function LegalDocumentShell({
         </div>
 
         {/* Sticky TOC + Full Legal Body */}
-        <div className='mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[240px_1fr]'>
-          <aside className='lg:sticky lg:top-20 lg:self-start print:hidden'>
+        <div className='mt-8 grid grid-cols-1 gap-10 lg:grid-cols-12'>
+          <aside className='lg:col-span-3 lg:sticky lg:top-20 lg:self-start print:hidden'>
             <div className='rounded-lg border border-border bg-card p-4'>
-              <p className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+              <p className='text-xs font-semibold text-muted-foreground'>
                 {isAr ? 'محتويات الوثيقة' : 'On this page'}
               </p>
               <nav aria-label='Table of contents' className='mt-3 space-y-1.5'>
@@ -158,9 +158,9 @@ function LegalDocumentShell({
                   <a
                     key={sec.id}
                     href={`#${sec.id}`}
-                    className='flex items-start gap-2 rounded px-1.5 py-1 text-xs leading-snug text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                    className='flex items-start gap-2 rounded px-1.5 py-1 text-xs leading-snug text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground'
                   >
-                    <span className='font-mono text-[11px] text-muted-foreground/70'>
+                    <span className='font-mono text-xs tabular-nums text-muted-foreground/80'>
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <span>{sec.title}</span>
@@ -188,7 +188,7 @@ function LegalDocumentShell({
             </div>
           </aside>
 
-          <main className='min-w-0 space-y-10'>
+          <main className='mx-auto min-w-0 max-w-4xl space-y-10 lg:col-span-9'>
             {doc.sections.map((sec, idx) => (
               <section
                 key={sec.id}

@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Download,
@@ -22,40 +20,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
-import { SlaCountdownBadge } from '@/components/svr/sla-badge'
-import { BucketText, PriorityScoreAvatar, TicketStatusText } from '@/components/svr/status-badges'
+import { TicketSquareCard } from '@/components/svr/ticket-square-card'
 import { VoicemailIntakeSheet } from '@/components/svr/voicemail-intake-sheet'
 import { api, ApiError } from '@/lib/api'
 import {
   UI_COPY,
-  formatTicketSummary,
   labelForBucket,
   labelForCategory,
-  labelForReviewReason,
   labelForStatus,
 } from '@/lib/i18n'
 import {
   COMPLAINT_CATEGORIES,
   QUEUE_BUCKETS,
   TICKET_STATUSES,
-  formatDuration,
-  formatPct,
-  formatUtcTimestamp,
 } from '@/lib/taxonomy'
 import type { AgentResponse, TicketListResponse } from '@/lib/types'
 
 export function CallbackQueuePage() {
-  const { locale, wsVersion } = useSvr()
+  const { user, locale, wsVersion } = useSvr()
   const t = UI_COPY[locale]
   const isAr = locale === 'ar'
   const L = (en: string, ar: string) => (isAr ? ar : en)
@@ -78,7 +62,7 @@ export function CallbackQueuePage() {
     setError(null)
     try {
       const res = await api.listTickets({
-        limit: 20,
+        limit: 18,
         cursor: cursor || undefined,
         bucket: bucket === 'all' ? undefined : bucket,
         category: category === 'all' ? undefined : category,
@@ -88,11 +72,11 @@ export function CallbackQueuePage() {
       })
       setData(res)
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to load callback queue.')
+      setError(err instanceof ApiError ? err.detail : L('Failed to load cases.', 'تعذر تحميل الحالات.'))
     } finally {
       setLoading(false)
     }
-  }, [bucket, category, statusFilter, agentId, searchQuery, cursor])
+  }, [bucket, category, statusFilter, agentId, searchQuery, cursor, isAr])
 
   useEffect(() => {
     setLoading(true)
@@ -107,7 +91,7 @@ export function CallbackQueuePage() {
     api
       .listAgents()
       .then(setAgents)
-      .catch((err) => console.warn('Failed to load agents for filter:', err))
+      .catch((err) => console.warn('Failed to load specialists for filter:', err))
   }, [])
 
   const handleSearchSubmit = (ev: React.FormEvent) => {
@@ -142,34 +126,22 @@ export function CallbackQueuePage() {
       const s = String(val ?? '').replace(/"/g, '""')
       return `"${s}"`
     }
-    const headers = [
-      'Ticket ID',
-      'Priority Score',
-      'Queue Bucket',
-      'Status',
-      'Category',
-      'Assigned Agent',
-      'Confidence',
-      'Created At',
-      'Summary',
-    ]
+    const headers = ['Case ID', 'Priority', 'Status', 'Issue Type', 'Specialist', 'Created At', 'Summary']
     const rows = items.map((tk) => [
       tk.id,
-      tk.priority_score ?? '',
       tk.queue_priority ?? '',
       tk.status,
       labelForCategory(tk.complaint_category, locale),
       tk.assigned_agent_name ?? '',
-      formatPct(tk.confidence),
       tk.created_at,
-      tk.summary || tk.customer_request || tk.route_reason || '',
+      tk.summary || tk.customer_request || '',
     ])
     const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\r\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `svr-callback-queue-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `svr-cases-${new Date().toISOString().slice(0, 10)}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -178,15 +150,17 @@ export function CallbackQueuePage() {
 
   return (
     <Main>
-      <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+      <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
         <div>
-          <h1 className='text-2xl font-bold tracking-tight'>
-            {L('Subscriber Callback Queue', 'قائمة معاودة الاتصال')}
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {user?.role === 'supervisor'
+              ? L('Department Cases', 'حالات القسم')
+              : L('Customer Cases', 'حالات العملاء')}
           </h1>
-          <p className='text-sm text-muted-foreground'>
+          <p className='mt-1 max-w-prose text-sm text-muted-foreground'>
             {L(
-              'Prioritized subscriber voicemails ordered urgent-first with real-time pipeline status.',
-              'الرسائل الصوتية مرتبة حسب الأولوية (العاجل أولا) مع تحديث مباشر لحالة المعالجة.'
+              'Active customer callbacks arranged urgent-first with live response timers.',
+              'حالات معاودة الاتصال مرتبة حسب الأولوية مع مؤقت الاستجابة المباشر.'
             )}
           </p>
         </div>
@@ -204,14 +178,16 @@ export function CallbackQueuePage() {
             <RefreshCw className='size-4' />
             <span>{L('Refresh', 'تحديث')}</span>
           </Button>
-          <Button size='sm' onClick={() => setIntakeOpen(true)}>
-            <Mic className='size-4' />
-            <span>{t.intakeOpen}</span>
-          </Button>
+          {user?.role === 'admin' && (
+            <Button size='sm' onClick={() => setIntakeOpen(true)}>
+              <Mic className='size-4' />
+              <span>{t.intakeOpen}</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Bucket Tabs */}
+      {/* Priority Tabs */}
       <Tabs
         value={bucket}
         onValueChange={(val) => {
@@ -233,16 +209,16 @@ export function CallbackQueuePage() {
       </Tabs>
 
       {/* Filters Toolbar */}
-      <Card className='mb-4'>
+      <Card className='mb-6'>
         <CardContent className='pt-4'>
           <form onSubmit={handleSearchSubmit} className='flex flex-wrap items-end gap-3'>
             <div className='flex min-w-[220px] flex-1 gap-2'>
               <Input
+                aria-label={t.searchPlaceholder}
                 type='search'
                 value={searchInput}
                 onChange={(ev) => setSearchInput(ev.target.value)}
                 placeholder={t.searchPlaceholder}
-                aria-label={L('Transcript search', 'بحث في النص الصوتي')}
               />
               <Button type='submit' variant='outline' aria-label={L('Search', 'بحث')}>
                 <Search className='size-4' />
@@ -250,13 +226,14 @@ export function CallbackQueuePage() {
             </div>
 
             <Select
+              aria-label={t.filterCategory}
               value={category}
               onValueChange={(val) => {
                 setCategory(val)
                 setCursor(null)
               }}
             >
-              <SelectTrigger className='w-full sm:w-56' aria-label={t.filterCategory}>
+              <SelectTrigger className='w-full sm:w-52' aria-label={t.filterCategory}>
                 <span className='flex items-center gap-1 truncate'>
                   <span className='text-muted-foreground'>{t.filterCategory}:</span>
                   <SelectValue placeholder={t.allOption} />
@@ -273,6 +250,7 @@ export function CallbackQueuePage() {
             </Select>
 
             <Select
+              aria-label={t.filterStatus}
               value={statusFilter}
               onValueChange={(val) => {
                 setStatusFilter(val)
@@ -296,6 +274,7 @@ export function CallbackQueuePage() {
             </Select>
 
             <Select
+              aria-label={t.filterAgent}
               value={agentId}
               onValueChange={(val) => {
                 setAgentId(val)
@@ -341,97 +320,32 @@ export function CallbackQueuePage() {
         <Card>
           <CardContent className='flex flex-col items-center justify-center gap-3 py-12 text-center'>
             <p className='text-sm text-muted-foreground'>{t.noTickets}</p>
-            <Button variant='outline' onClick={() => setIntakeOpen(true)}>
-              <Mic className='size-4' />
-              {t.intakeOpen}
-            </Button>
+            {user?.role === 'admin' && (
+              <Button variant='outline' onClick={() => setIntakeOpen(true)}>
+                <Mic className='size-4' />
+                {t.intakeOpen}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
         <>
-          <div className='overflow-x-auto rounded-md border bg-card'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className='w-14 sm:w-16'>{L('Score', 'الأولوية')}</TableHead>
-                  <TableHead>{L('Ticket & Summary', 'التذكرة والملخص')}</TableHead>
-                  <TableHead className='hidden md:table-cell'>{L('Agent', 'الموظف')}</TableHead>
-                  <TableHead className='hidden lg:table-cell'>{L('Confidence', 'الثقة')}</TableHead>
-                  <TableHead className='hidden lg:table-cell'>{L('Received', 'الاستلام')}</TableHead>
-                  <TableHead>{L('Status', 'الحالة')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((ticket) => (
-                  <TableRow key={ticket.id}>
-                    <TableCell>
-                      <PriorityScoreAvatar score={ticket.priority_score} bucket={ticket.queue_priority} size='sm' />
-                    </TableCell>
-                    <TableCell className='min-w-0 max-w-[210px] sm:max-w-md'>
-                      <Link
-                        to='/tickets/$id'
-                        params={{ id: ticket.id }}
-                        className='block space-y-1 hover:underline'
-                      >
-                        <div className='flex flex-wrap items-center gap-2'>
-                          <span className='font-semibold'>
-                            {labelForCategory(ticket.complaint_category, locale)}
-                          </span>
-                          <span className='font-mono text-xs text-muted-foreground'>
-                            #{ticket.id.slice(0, 8)}
-                          </span>
-                          <SlaCountdownBadge
-                            createdAt={ticket.created_at}
-                            priority={ticket.queue_priority}
-                            status={ticket.status}
-                            locale={locale}
-                          />
-                          {ticket.needs_human_review && (
-                            <span className='inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400'>
-                              <AlertTriangle className='size-3.5' />
-                              {ticket.review_reason
-                                ? labelForReviewReason(ticket.review_reason, locale)
-                                : L('Human Review', 'مراجعة بشرية')}
-                            </span>
-                          )}
-                        </div>
-                        <p className='line-clamp-2 text-xs text-muted-foreground sm:truncate' dir='auto'>
-                          {formatTicketSummary(ticket, locale)}
-                        </p>
-                      </Link>
-                    </TableCell>
-                    <TableCell className='hidden md:table-cell text-sm'>
-                      {ticket.assigned_agent_name ?? (
-                        <span className='text-muted-foreground'>-</span>
-                      )}
-                    </TableCell>
-                    <TableCell className='hidden lg:table-cell font-mono text-xs tabular-nums'>
-                      <strong>{formatPct(ticket.confidence)}</strong>{' '}
-                      <span className='text-muted-foreground'>
-                        / {formatPct(ticket.confidence_threshold_snapshot, 0)}
-                      </span>
-                    </TableCell>
-                    <TableCell className='hidden lg:table-cell text-xs text-muted-foreground tabular-nums'>
-                      <div>{formatUtcTimestamp(ticket.created_at, locale)}</div>
-                      <div>{formatDuration(ticket.duration_seconds)}</div>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex flex-col gap-1.5'>
-                        <TicketStatusText status={ticket.status} locale={locale} />
-                        <BucketText bucket={ticket.queue_priority} locale={locale} />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
+            {data.items.map((ticket) => (
+              <TicketSquareCard
+                key={ticket.id}
+                ticket={ticket}
+                locale={locale}
+                role={user?.role ?? 'supervisor'}
+              />
+            ))}
           </div>
 
-          <div className='mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground'>
+          <div className='mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground'>
             <span className='tabular-nums'>
               {isAr
-                ? `عرض ${data.items.length} من أصل ${data.total} تذكرة`
-                : `Showing ${data.items.length} of ${data.total} tickets`}
+                ? `عرض ${data.items.length} من أصل ${data.total} حالة`
+                : `Showing ${data.items.length} of ${data.total} cases`}
             </span>
             <div className='flex items-center gap-2'>
               <Button

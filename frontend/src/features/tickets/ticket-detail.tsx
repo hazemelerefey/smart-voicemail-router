@@ -4,13 +4,9 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
-  Bot,
   Check,
-  CheckCircle2,
-  ChevronDown,
   Copy,
   RefreshCw,
-  UserCheck,
   Volume2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -26,10 +22,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -38,17 +32,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Main } from '@/components/layout/main'
+import { CallbackRecorderPanel } from '@/components/svr/callback-recorder-panel'
+import { SlaCountdownBadge } from '@/components/svr/sla-badge'
 import { BucketText, PriorityScoreAvatar, TicketStatusText } from '@/components/svr/status-badges'
+import { TicketCopilotDrawer } from '@/components/svr/ticket-copilot-drawer'
+import { TicketPipelineTrack } from '@/components/svr/ticket-pipeline-track'
 import { VoicemailAudioPlayer } from '@/components/svr/voicemail-audio-player'
 import { api, apiUrl, ApiError } from '@/lib/api'
 import {
@@ -66,7 +56,6 @@ import {
   COMPLAINT_URGENCIES,
   CUSTOMER_STATES,
   formatDuration,
-  formatPct,
   formatUtcTimestamp,
 } from '@/lib/taxonomy'
 import type {
@@ -75,14 +64,13 @@ import type {
   TicketDetail,
 } from '@/lib/types'
 
-const FIELD_ORDER = [
-  'complaint_category',
-  'complaint_urgency',
-  'customer_state',
-  'churn_risk',
-] as const
-
-export function TicketDetailPage({ ticketId }: { ticketId: string }) {
+export function TicketDetailPage({
+  ticketId,
+  autoStart = false,
+}: {
+  ticketId: string
+  autoStart?: boolean
+}) {
   const { user, locale, wsVersion, refreshReviewBadge } = useSvr()
   const t = UI_COPY[locale]
   const isAr = locale === 'ar'
@@ -107,6 +95,9 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
   const [reassignNote, setReassignNote] = useState('')
 
   const isSupervisorOrAdmin = user?.role === 'supervisor' || user?.role === 'admin'
+  const isAssignedSpecialist = Boolean(
+    user?.role === 'agent' && user.linked_agent_id && ticket?.assigned_agent_id === user.linked_agent_id
+  )
 
   const load = useCallback(async () => {
     setError(null)
@@ -124,11 +115,11 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
         setAgents(ag.filter((a) => a.active))
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to load ticket.')
+      setError(err instanceof ApiError ? err.detail : L('Failed to load case details.', 'تعذر تحميل تفاصيل الحالة.'))
     } finally {
       setLoading(false)
     }
-  }, [ticketId, isSupervisorOrAdmin])
+  }, [ticketId, isSupervisorOrAdmin, isAr])
 
   useEffect(() => {
     void load()
@@ -143,7 +134,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
     try {
       await navigator.clipboard.writeText(ticket.suggested_script)
       setCopied(true)
-      toast.success(L('Opening script copied.', 'تم نسخ جملة الافتتاح.'))
+      toast.success(L('Opening greeting copied.', 'تم نسخ جملة الترحيب.'))
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
       toast.error(L('Clipboard copy failed.', 'تعذر النسخ إلى الحافظة.'))
@@ -162,7 +153,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
       })
       setPreview(res)
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Preview failed.')
+      toast.error(err instanceof ApiError ? err.detail : L('Preview failed.', 'تعذر المعاينة.'))
     } finally {
       setBusy(false)
     }
@@ -182,16 +173,11 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
         clear_human_review: true,
         note: editNote.trim() || undefined,
       })
-      toast.success(
-        L(
-          'Correction saved with human label provenance and audit record.',
-          'تم حفظ التصحيح مع توثيق المصدر البشري وسجل التدقيق.'
-        )
-      )
+      toast.success(L('Case details updated and assigned.', 'تم تحديث بيانات الحالة وتوجيهها بنجاح.'))
       setEditNote('')
       await Promise.all([load(), refreshReviewBadge()])
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Correction failed.')
+      toast.error(err instanceof ApiError ? err.detail : L('Update failed.', 'تعذر حفظ التعديلات.'))
     } finally {
       setBusy(false)
     }
@@ -209,27 +195,27 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
       })
       toast.success(
         unassign
-          ? L('Ticket returned to Unassigned.', 'تمت إعادة التذكرة لقائمة بدون موظف.')
-          : L('Ticket reassigned.', 'تم إعادة توجيه التذكرة.')
+          ? L('Case moved back to Unassigned.', 'تمت إزالة تعيين الحالة.')
+          : L('Case reassigned cleanly.', 'تم تحويل الحالة للموظف بنجاح.')
       )
       setReassignNote('')
       await Promise.all([load(), refreshReviewBadge()])
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Reassignment failed.')
+      toast.error(err instanceof ApiError ? err.detail : L('Reassignment failed.', 'تعذر إعادة التحويل.'))
     } finally {
       setBusy(false)
     }
   }
 
-  const handleStatusChange = async (status: string) => {
+  const handleCloseCase = async () => {
     if (!ticket) return
     setBusy(true)
     try {
-      await api.patchTicket(ticket.id, { status })
-      toast.success(L(`Ticket moved to ${labelForStatus(status, locale)}.`, 'تم تحديث حالة التذكرة.'))
+      await api.patchTicket(ticket.id, { status: 'closed' })
+      toast.success(L(`Case moved to ${labelForStatus('closed', locale)}.`, 'تم إغلاق الحالة بنجاح.'))
       await load()
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Status update failed.')
+      toast.error(err instanceof ApiError ? err.detail : L('Could not close case.', 'تعذر إغلاق الحالة.'))
     } finally {
       setBusy(false)
     }
@@ -250,67 +236,53 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
       <Main>
         <Alert variant='destructive'>
           <AlertCircle className='size-4' />
-          <AlertDescription>{error || 'Ticket not found.'}</AlertDescription>
+          <AlertDescription>{error || L('Case not found.', 'الحالة غير موجودة.')}</AlertDescription>
         </Alert>
         <Button variant='outline' className='mt-4' asChild>
           <Link to={backHref}>
-            <ArrowLeft className='size-4' />
-            {L('Back to Queue', 'العودة للقائمة')}
+            <ArrowLeft className='size-4 rtl:rotate-180' />
+            {t.backToQueue}
           </Link>
         </Button>
       </Main>
     )
   }
 
-  const fieldMeta: Record<string, { title: string; value: string; probs: Record<string, number> }> = {
-    complaint_category: {
-      title: L('Complaint Category', 'نوع الشكوى'),
-      value: labelForCategory(ticket.complaint_category, locale),
-      probs: ticket.probabilities?.complaint_category || {},
-    },
-    complaint_urgency: {
-      title: L('Complaint Urgency', 'مستوى الاستعجال'),
-      value: labelForUrgency(ticket.complaint_urgency, locale),
-      probs: ticket.probabilities?.complaint_urgency || {},
-    },
-    customer_state: {
-      title: L('Customer State', 'حالة العميل'),
-      value: labelForState(ticket.customer_state, locale),
-      probs: ticket.probabilities?.customer_state || {},
-    },
-    churn_risk: {
-      title: L('Churn Risk', 'خطر فقد العميل'),
-      value: labelForChurn(ticket.churn_risk, locale),
-      probs: ticket.probabilities?.churn_risk || {},
-    },
-  }
-
   return (
     <Main>
-      <div className='mb-4 flex flex-wrap items-start justify-between gap-3'>
+      {/* Top Case Header */}
+      <div className='mb-6 flex flex-wrap items-start justify-between gap-3'>
         <div className='flex items-start gap-3'>
           <PriorityScoreAvatar score={ticket.priority_score} bucket={ticket.queue_priority} size='lg' />
           <div>
             <div className='flex flex-wrap items-center gap-2'>
-              <h1 className='text-2xl font-bold tracking-tight'>
+              <h1 className='text-2xl font-semibold tracking-tight'>
                 {ticket.complaint_category
                   ? labelForCategory(ticket.complaint_category, locale)
-                  : L('Unclassified Ticket', 'تذكرة غير مصنفة')}{' '}
+                  : L('Customer Inquiry', 'استفسار عميل')}{' '}
                 <span className='font-mono text-base font-normal text-muted-foreground'>
-                  #{ticket.id.slice(0, 8)}
+                  #{ticket.id.slice(0, 4).toUpperCase()}
                 </span>
               </h1>
               <TicketStatusText status={ticket.status} locale={locale} />
               <BucketText bucket={ticket.queue_priority} locale={locale} />
+              <SlaCountdownBadge
+                createdAt={ticket.created_at}
+                priority={ticket.queue_priority}
+                status={ticket.status}
+                slaDueAt={ticket.sla_due_at}
+                slaTargetMinutes={ticket.sla_target_minutes}
+                slaState={ticket.sla_state}
+                firstCallbackAt={ticket.first_callback_at}
+                responseTimeSeconds={ticket.response_time_seconds}
+                slaDelaySeconds={ticket.sla_delay_seconds}
+                slaRemainingSeconds={ticket.sla_remaining_seconds}
+                locale={locale}
+              />
             </div>
-            <p className='mt-1 text-xs text-muted-foreground'>
-              <span className='font-mono'>{ticket.file_name}</span> ·{' '}
-              {formatDuration(ticket.duration_seconds)} ·{' '}
-              {L('Agent:', 'الموظف:')} <strong>{ticket.assigned_agent_name || t.unassignedOption}</strong> ·{' '}
-              {L('Confidence:', 'الثقة:')}{' '}
-              <strong className='tabular-nums'>{formatPct(ticket.confidence)}</strong> /{' '}
-              {formatPct(ticket.confidence_threshold_snapshot, 0)} ·{' '}
-              {formatUtcTimestamp(ticket.created_at, locale)}
+            <p className='mt-1 text-xs text-muted-foreground tabular-nums'>
+              {L('Assigned to:', 'المختص:')} <strong>{ticket.assigned_agent_name || t.unassignedOption}</strong> ·{' '}
+              {formatDuration(ticket.duration_seconds)} · {formatUtcTimestamp(ticket.created_at, locale)}
             </p>
           </div>
         </div>
@@ -318,7 +290,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
         <div className='flex flex-wrap items-center gap-2'>
           <Button variant='outline' size='sm' asChild>
             <Link to={backHref}>
-              <ArrowLeft className='size-4' />
+              <ArrowLeft className='size-4 rtl:rotate-180' />
               {L('Back', 'رجوع')}
             </Link>
           </Button>
@@ -326,570 +298,358 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
             <RefreshCw className='size-4' />
             {L('Refresh', 'تحديث')}
           </Button>
-          {ticket.status === 'ready' && (
-            <Button size='sm' disabled={busy} onClick={() => void handleStatusChange('in_progress')}>
-              {L('Start Callback', 'بدء معاودة الاتصال')}
-            </Button>
-          )}
-          {(ticket.status === 'ready' || ticket.status === 'in_progress') && (
-            <Button size='sm' variant='outline' disabled={busy} onClick={() => void handleStatusChange('resolved')}>
-              {L('Mark Resolved', 'تم الحل')}
-            </Button>
-          )}
           {ticket.status === 'resolved' && isSupervisorOrAdmin && (
-            <Button size='sm' variant='outline' disabled={busy} onClick={() => void handleStatusChange('closed')}>
-              {L('Close Ticket', 'إغلاق التذكرة')}
+            <Button size='sm' variant='secondary' disabled={busy} onClick={() => void handleCloseCase()}>
+              {L('Archive Case', 'إغلاق وأرشفة الحالة')}
             </Button>
           )}
         </div>
       </div>
 
       {ticket.needs_human_review && (
-        <Alert className='mb-4 border-amber-500/40 bg-amber-500/10'>
-          <AlertTriangle className='size-4 text-amber-600' />
+        <Alert className='mb-4 border-status-warning/40 bg-status-warning-bg text-status-warning-fg'>
+          <AlertTriangle className='size-4 text-status-warning' />
           <AlertDescription>
-            <strong>{L('Flagged for Human Review:', 'محولة للمراجعة البشرية:')}</strong>{' '}
+            <strong>{L('Supervisor Review Needed:', 'يحتاج مراجعة المشرف:')}</strong>{' '}
             {labelForReviewReason(ticket.review_reason, locale)}
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Audio Playback */}
-      <Card className='mb-4'>
-        <CardContent className='flex flex-wrap items-center gap-4 pt-4'>
-          <div className='flex items-center gap-2 text-sm font-medium'>
-            <Volume2 className='size-4 text-muted-foreground' />
-            <span>
-              {L('Subscriber Voicemail Audio', 'تسجيل الرسالة الصوتية')} ({ticket.format.toUpperCase()} ·{' '}
-              {formatDuration(ticket.duration_seconds)} · {(ticket.size_bytes / 1024).toFixed(1)} KB)
-            </span>
-          </div>
-          <VoicemailAudioPlayer
-            src={apiUrl(ticket.audio_url)}
-            initialDurationSeconds={ticket.duration_seconds}
-            className='min-w-[280px] flex-1'
+      {/* Case Pipeline Stations Track (Intake -> Resolution Time per Station) */}
+      {ticket.pipeline_stations && ticket.pipeline_stations.length > 0 && (
+        <TicketPipelineTrack stations={ticket.pipeline_stations} locale={locale} />
+      )}
+
+      {/* Clean 8 / 4 Content Layout */}
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-12'>
+        {/* Main Column */}
+        <div className='space-y-4 lg:col-span-8'>
+          <CallbackRecorderPanel
+            ticket={ticket}
+            locale={locale}
+            canManageCallbacks={isAssignedSpecialist}
+            autoStart={autoStart && isAssignedSpecialist}
+            onChanged={load}
           />
-        </CardContent>
-      </Card>
 
-      {/* Brief & Arabic Transcript */}
-      <div className='mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2'>
-        <Card>
-          <CardHeader>
-            <CardTitle>{L('Subscriber Callback Brief', 'ملخص معاودة الاتصال')}</CardTitle>
-            <CardDescription>
-              {L('Generated from voicemail details and approved response templates', 'مبني على تفاصيل الرسالة وقوالب الرد المعتمدة')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className='space-y-3 text-sm'>
-            <div>
-              <div className='text-xs font-semibold uppercase text-muted-foreground'>
-                {L('Customer Request', 'طلب المشترك')}
-              </div>
-              <p className='mt-1' dir='auto'>{ticket.customer_request || '-'}</p>
-            </div>
-            <div className='border-t pt-3'>
-              <div className='text-xs font-semibold uppercase text-muted-foreground'>
-                {L('Summary', 'الملخص')}
-              </div>
-              <p className='mt-1' dir='auto'>{ticket.summary || '-'}</p>
-            </div>
-            <div className='border-t pt-3'>
-              <div className='flex items-center justify-between gap-2'>
-                <span className='text-xs font-semibold uppercase text-muted-foreground'>
-                  {L('Suggested Opening Script', 'جملة الافتتاح المقترحة')}
-                </span>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  disabled={!ticket.suggested_script}
-                  onClick={() => void handleCopyScript()}
-                >
-                  {copied ? <Check className='size-3.5' /> : <Copy className='size-3.5' />}
-                  {copied ? L('Copied', 'تم النسخ') : L('Copy Script', 'نسخ')}
-                </Button>
-              </div>
-              <p className='mt-2 rounded-md border bg-muted/40 p-3 text-base leading-relaxed' dir='rtl'>
-                {ticket.suggested_script || '-'}
-              </p>
-            </div>
-            <div className='border-t pt-3 text-xs text-muted-foreground'>
-              <div><strong>{L('Priority rationale:', 'سبب الأولوية:')}</strong> {ticket.priority_reason || '-'}</div>
-              <div className='mt-1'><strong>{L('Routing rationale:', 'سبب التوجيه:')}</strong> {ticket.route_reason || '-'}</div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className='flex flex-wrap items-start justify-between gap-2'>
-              <div>
-                <CardTitle>{L('Verified Arabic Transcript', 'النص الصوتي المدقق')}</CardTitle>
-                <CardDescription>
-                  {L(
-                    `${String(ticket.stt_v1_json?.model || 'Local Arabic ASR')} -> VoiceGate Orchestrator (${ticket.transcript_verification?.model || 'VoiceGate'})`,
-                    `تفريغ ${String(ticket.stt_v1_json?.model || 'ASR المحلي')} ثم بوابة التحقق عبر VoiceGate Orchestrator`
-                  )}
-                </CardDescription>
-              </div>
-              {ticket.transcript_verification && (
-                <Badge
-                  className={
-                    ticket.transcript_verification.needs_human_review
-                      ? 'gap-1 border-transparent bg-[#EF6C00] font-semibold text-white'
-                      : ticket.transcript_verification.correction_applied
-                        ? 'gap-1 border-transparent bg-[#2979FF] font-semibold text-white'
-                        : 'gap-1 border-transparent bg-[#00C853] font-semibold text-white'
-                  }
-                >
-                  <CheckCircle2 className='size-3 shrink-0' />
-                  <span>
-                    {ticket.transcript_verification.needs_human_review
-                      ? L('Uncertain Gate', 'يتطلب مراجعة')
-                      : ticket.transcript_verification.correction_applied
-                        ? L('VoiceGate Repaired', 'تم تصحيح النص')
-                        : L('Gate Verified', 'تم التحقق')}
-                  </span>
-                  <span className='font-mono tabular-nums'>
-                    ({formatPct(ticket.transcript_verification.confidence, 0)} · {ticket.transcript_verification.rounds_run}R)
-                  </span>
-                </Badge>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className='space-y-3'>
-            <p
-              className='rounded-md border bg-muted/40 p-4 text-base leading-loose'
-              dir={ticket.transcript ? 'rtl' : 'ltr'}
-            >
-              {ticket.transcript || L('No transcript available.', 'لا يوجد نص متاح.')}
-            </p>
-            {ticket.transcript_verification && ticket.transcript_verification.changes.length > 0 && (
-              <div className='flex flex-wrap items-center gap-1.5 text-xs'>
-                <span className='font-semibold text-muted-foreground'>
-                  {L('VoiceGate Word Repairs:', 'تعديلات VoiceGate:')}
-                </span>
-                {ticket.transcript_verification.changes.map((chg, idx) => (
-                  <span
-                    key={`${idx}-${chg.from}-${chg.to}`}
-                    className='inline-flex items-center gap-1 rounded border bg-muted/50 px-2 py-0.5 font-mono text-[11px]'
-                    dir='auto'
-                  >
-                    <span className='text-muted-foreground line-through'>{chg.from || '-'}</span>
-                    <span>-&gt;</span>
-                    <span className='font-semibold'>{chg.to || '-'}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-            {ticket.text_norm && ticket.text_norm !== ticket.transcript && (
-              <div className='text-xs text-muted-foreground'>
-                <span className='font-semibold'>text_norm:</span>{' '}
-                <span dir='rtl'>{ticket.text_norm}</span>
-              </div>
-            )}
-            <div className='flex flex-col gap-2'>
-              {ticket.transcript_verification && (
-                <Collapsible>
-                  <CollapsibleTrigger asChild>
-                    <Button variant='ghost' size='sm' className='gap-1 px-2 text-xs'>
-                      <ChevronDown className='size-3.5' />
-                      {L(
-                        'VoiceGate Orchestrator Reasoning & Raw STT Comparison',
-                        'تفاصيل تفكير VoiceGate Orchestrator ومقارنة النص الخام'
-                      )}
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className='mt-2 space-y-2.5 rounded-md border p-3 text-xs'>
-                    <div className='flex flex-wrap items-center justify-between gap-2 text-muted-foreground'>
-                      <span>
-                        <strong>{L('Agent:', 'الوكيل:')}</strong> {ticket.transcript_verification.agent_name} ·{' '}
-                        <span className='font-mono'>{ticket.transcript_verification.model}</span>
-                      </span>
-                      <span className='font-mono tabular-nums'>
-                        {ticket.transcript_verification.convergence_reason} ·{' '}
-                        {ticket.transcript_verification.latency_ms.toFixed(0)} ms
-                      </span>
-                    </div>
-                    <div>
-                      <div className='font-semibold text-muted-foreground'>
-                        {L('Original Raw STT Output:', 'النص الخام الأصلي قبل المراجعة:')}
-                      </div>
-                      <p className='mt-1 rounded bg-muted/40 p-2 leading-relaxed' dir='rtl'>
-                        {ticket.transcript_verification.raw_text || '-'}
-                      </p>
-                    </div>
-                    {ticket.transcript_verification.trace.length > 0 && (
-                      <div className='space-y-1.5'>
-                        <div className='font-semibold text-muted-foreground'>
-                          {L('Iterative Verification Rounds:', 'جولات التحقق والتصحيح:')}
-                        </div>
-                        {ticket.transcript_verification.trace.map((rnd) => (
-                          <div key={rnd.round} className='rounded border bg-muted/20 p-2'>
-                            <div className='flex items-center justify-between gap-2 font-mono text-[11px]'>
-                              <span>
-                                Round {rnd.round} · {rnd.accepted ? 'ACCEPTED' : 'REJECTED'}
-                              </span>
-                              <span className='tabular-nums'>
-                                conf {formatPct(rnd.confidence, 0)}
-                              </span>
-                            </div>
-                            {rnd.thinking && (
-                              <p className='mt-1 text-muted-foreground'>{rnd.thinking}</p>
-                            )}
-                            {rnd.critique && (
-                              <p className='mt-1 font-mono text-[11px] text-amber-600 dark:text-amber-400'>
-                                critique: {rnd.critique}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-              {ticket.stt_v1_json && (
-                <Collapsible>
-                  <CollapsibleTrigger asChild>
-                    <Button variant='ghost' size='sm' className='gap-1 px-2 text-xs'>
-                      <ChevronDown className='size-3.5' />
-                      {L('STT v1 Metadata (10 columns)', 'بيانات STT v1')}
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className='mt-2 rounded-md border p-3'>
-                    <dl className='grid grid-cols-2 gap-x-4 gap-y-1 text-xs'>
-                      {Object.entries(ticket.stt_v1_json).map(([k, v]) => (
-                        <div key={k} className='contents'>
-                          <dt className='font-mono text-muted-foreground'>{k}</dt>
-                          <dd className='truncate font-mono'>{String(v ?? '-')}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 4 Independent MARBERTv2 Fields */}
-      <Card className='mb-4'>
-        <CardHeader>
-          <CardTitle>{L('Four Independent MARBERTv2 Fields & Probabilities', 'الحقول الأربعة المصنفة والاحتمالات')}</CardTitle>
-          <CardDescription>
-            {L('Model:', 'النموذج:')} <span className='font-mono'>{ticket.model_version || 'pending'}</span>
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {ticket.transcript_verification?.orchestrator_adjudication && (
-            <div className='mb-4 rounded-lg border bg-muted/30 p-3 text-xs'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <span className='font-semibold'>
-                  {L('VoiceGate Orchestrator Adjudication', 'مراجعة وتحكيم وكيل VoiceGate')} (
-                  <span className='font-mono'>
-                    {ticket.transcript_verification.orchestrator_adjudication.mode}
-                  </span>
-                  )
-                </span>
-                <span className='font-mono text-muted-foreground tabular-nums'>
-                  {L('Episodes:', 'الحالات المشابهة:')}{' '}
-                  {ticket.transcript_verification.orchestrator_adjudication.memory_episodes_used} ·{' '}
-                  {L('Rules:', 'القواعد:')}{' '}
-                  {ticket.transcript_verification.orchestrator_adjudication.semantic_rules_used +
-                    ticket.transcript_verification.orchestrator_adjudication.procedural_rules_used}{' '}
-                  · {ticket.transcript_verification.orchestrator_adjudication.latency_ms.toFixed(0)} ms
-                </span>
-              </div>
-              {ticket.transcript_verification.orchestrator_adjudication.changed_fields.length > 0 && (
-                <div className='mt-1.5 font-mono text-[11px] text-blue-600 dark:text-sky-400'>
-                  {L('Agent overrode MARBERTv2:', 'تم تعديل قرار MARBERTv2:')}{' '}
-                  {ticket.transcript_verification.orchestrator_adjudication.changed_fields
-                    .map((f) => {
-                      const adj = ticket.transcript_verification!.orchestrator_adjudication!
-                      return `${f} (${adj.marbert_original_labels[f] ?? '-'} -> ${adj.agent_final_labels[f] ?? '-'})`
-                    })
-                    .join(', ')}
-                </div>
-              )}
-              {ticket.transcript_verification.orchestrator_adjudication.reasoning && (
-                <p className='mt-1 text-muted-foreground'>
-                  {ticket.transcript_verification.orchestrator_adjudication.reasoning}
-                </p>
-              )}
-            </div>
-          )}
-          <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
-            {FIELD_ORDER.map((fieldKey) => {
-              const info = fieldMeta[fieldKey]
-              const src = ticket.label_sources?.[fieldKey] || 'ai'
-              const sorted = Object.entries(info.probs).sort((a, b) => b[1] - a[1])
-              return (
-                <div key={fieldKey} className='rounded-lg border p-4'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <span className='text-xs font-semibold uppercase text-muted-foreground'>
-                      {info.title}
-                    </span>
-                    <Badge
-                      variant={src === 'human' || src === 'agent' ? 'default' : 'secondary'}
-                      className={`gap-1 text-[11px] ${
-                        src === 'agent' ? 'border-transparent bg-[#00C853] font-semibold text-white' : ''
-                      }`}
-                    >
-                      {src === 'human' ? <UserCheck className='size-3' /> : <Bot className='size-3' />}
-                      {src === 'human'
-                        ? L('Human', 'بشري')
-                        : src === 'agent'
-                          ? L('VoiceGate Agent', 'وكيل VoiceGate')
-                          : L('AI', 'آلي')}
-                    </Badge>
-                  </div>
-                  <div className='mt-1 mb-3 text-base font-bold'>{info.value}</div>
-                  {sorted.length === 0 ? (
-                    <p className='text-xs text-muted-foreground'>
-                      {L('No probabilities recorded.', 'لا توجد احتمالات مسجلة.')}
-                    </p>
-                  ) : (
-                    <div className='space-y-1.5'>
-                      {sorted.slice(0, 5).map(([cls, p], idx) => (
-                        <div key={cls} className='grid grid-cols-[1fr_minmax(60px,120px)_48px] items-center gap-2 text-xs'>
-                          <span className='truncate text-muted-foreground'>{cls}</span>
-                          <div className='h-2 overflow-hidden rounded-full bg-muted'>
-                            <div
-                              className={`h-full ${idx === 0 ? 'bg-primary' : 'bg-muted-foreground/40'}`}
-                              style={{ width: `${Math.max(2, Math.round(p * 100))}%` }}
-                            />
-                          </div>
-                          <span className='text-end font-mono tabular-nums'>{formatPct(p, 1)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Supervisor Label Correction & Reassignment */}
-      {isSupervisorOrAdmin && (
-        <div className='mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2'>
+          {/* Customer Voicemail Audio & Transcript */}
           <Card>
             <CardHeader>
-              <CardTitle>{L('Supervisor Label Correction', 'تصحيح التصنيفات (المشرف)')}</CardTitle>
+              <CardTitle className='flex items-center gap-2 text-base font-medium'>
+                <Volume2 className='size-4 text-muted-foreground' />
+                <span>{L('Customer Voicemail', 'رسالة العميل الصوتية')}</span>
+              </CardTitle>
               <CardDescription>
-                {L('Preview priority and routing impact before committing', 'معاينة أثر التعديل قبل الحفظ')}
+                {L('Listen to the original customer voice message and read what they asked for.', 'استمع إلى رسالة العميل الصوتية واقرأ نص الشكوى.')}
               </CardDescription>
             </CardHeader>
-            <CardContent className='space-y-3'>
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                <div className='grid gap-1.5'>
-                  <Label>{L('Category', 'الفئة')}</Label>
-                  <Select value={editCat} onValueChange={setEditCat}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {COMPLAINT_CATEGORIES.map((c) => (
-                        <SelectItem key={c} value={c}>{labelForCategory(c, locale)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+            <CardContent className='space-y-4'>
+              <VoicemailAudioPlayer
+                src={apiUrl(ticket.audio_url)}
+                initialDurationSeconds={ticket.duration_seconds}
+              />
+              <div className='rounded-lg border border-border bg-surface-1 p-4'>
+                <div className='mb-1.5 text-xs font-medium text-muted-foreground'>
+                  {L('Customer Message', 'نص الرسالة')}
                 </div>
-                <div className='grid gap-1.5'>
-                  <Label>{L('Urgency', 'الاستعجال')}</Label>
-                  <Select value={editUrg} onValueChange={setEditUrg}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {COMPLAINT_URGENCIES.map((u) => (
-                        <SelectItem key={u} value={u}>{labelForUrgency(u, locale)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className='grid gap-1.5'>
-                  <Label>{L('Customer State', 'حالة العميل')}</Label>
-                  <Select value={editState} onValueChange={setEditState}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {CUSTOMER_STATES.filter((st) => st !== 'unclear').map((st: string) => (
-                        <SelectItem key={st} value={st}>{labelForState(st, locale)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className='grid gap-1.5'>
-                  <Label>{L('Churn Risk', 'خطر الفقد')}</Label>
-                  <Select value={editChurn} onValueChange={setEditChurn}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {CHURN_RISKS.map((ch) => (
-                        <SelectItem key={ch} value={ch}>{labelForChurn(ch, locale)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className='grid gap-1.5'>
-                <Label>{L('Supervisor Note', 'ملاحظة المشرف')}</Label>
-                <Textarea
-                  value={editNote}
-                  onChange={(ev) => setEditNote(ev.target.value)}
-                  placeholder={L('Optional audit note...', 'ملاحظة اختيارية لسجل التدقيق...')}
-                />
-              </div>
-
-              {preview && (
-                <Alert>
-                  <AlertDescription className='space-y-1 text-xs'>
-                    <div>
-                      <strong>{L('Preview Priority:', 'الأولوية المتوقعة:')}</strong>{' '}
-                      {preview.priority_score ?? '-'} ({preview.queue_priority || '-'})
-                    </div>
-                    <div>
-                      <strong>{L('Recommended Agent:', 'الموظف المقترح:')}</strong>{' '}
-                      {preview.recommended_agent_name || t.unassignedOption}
-                    </div>
-                    <div className='text-muted-foreground'>{preview.route_reason}</div>
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              <div className='flex flex-wrap gap-2'>
-                <Button type='button' variant='outline' disabled={busy} onClick={() => void handlePreview()}>
-                  {L('Preview Priority & Route', 'معاينة الأولوية والتوجيه')}
-                </Button>
-                <Button type='button' disabled={busy} onClick={() => setConfirmOpen(true)}>
-                  {L('Confirm & Save Correction', 'تأكيد وحفظ التصحيح')}
-                </Button>
+                <p
+                  className='max-w-prose text-base leading-relaxed text-foreground'
+                  dir={ticket.transcript ? 'rtl' : 'ltr'}
+                >
+                  {ticket.transcript || L('No voicemail transcript available yet.', 'لا يتوفر نص مكتوب لهذه الرسالة حاليا.')}
+                </p>
               </div>
             </CardContent>
           </Card>
 
+          {/* Call Guide */}
           <Card>
             <CardHeader>
-              <CardTitle>{L('Manual Agent Reassignment', 'إعادة التوجيه اليدوي')}</CardTitle>
+              <CardTitle className='text-base font-medium'>
+                {L('Call Guide', 'دليل المكالمة')}
+              </CardTitle>
               <CardDescription>
-                {L('Assign directly or return to Unassigned', 'تعيين لموظف أو إعادة لبدون موظف')}
+                {t.neverSentAuto}
               </CardDescription>
             </CardHeader>
-            <CardContent className='space-y-3'>
-              <div className='grid gap-1.5'>
-                <Label>{L('Target Agent', 'الموظف المستهدف')}</Label>
-                <Select value={reassignAgentId} onValueChange={setReassignAgentId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value='none'>{t.unassignedOption}</SelectItem>
-                    {agents.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name} ({a.current_load}/{a.capacity})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <CardContent className='space-y-4 text-sm'>
+              <div>
+                <div className='text-xs font-medium text-muted-foreground'>
+                  {L('Customer Request Summary', 'ملخص طلب العميل')}
+                </div>
+                <p className='mt-1 max-w-prose leading-relaxed' dir='auto'>
+                  {ticket.customer_request || ticket.summary || '-'}
+                </p>
               </div>
 
-              <div className='grid gap-1.5'>
-                <Label>{L('Reassignment Reason', 'سبب التوجيه')}</Label>
-                <Textarea
-                  value={reassignNote}
-                  onChange={(ev) => setReassignNote(ev.target.value)}
-                  placeholder={L('Reason recorded in Audit Log...', 'سبب التوجيه لسجل التدقيق...')}
-                />
-              </div>
-
-              <div className='flex flex-wrap gap-2'>
-                <Button type='button' disabled={busy || reassignAgentId === 'none'} onClick={() => void handleReassign(false)}>
-                  {L('Apply Reassignment', 'حفظ التوجيه')}
-                </Button>
-                <Button type='button' variant='outline' disabled={busy} onClick={() => void handleReassign(true)}>
-                  {L('Unassign Ticket', 'إلغاء التعيين')}
-                </Button>
+              <div className='border-t border-border pt-4'>
+                <div className='flex items-center justify-between gap-2'>
+                  <span className='text-xs font-medium text-muted-foreground'>
+                    {L('Suggested Opening Greeting', 'جملة الترحيب المقترحة للمكالمة')}
+                  </span>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    disabled={!ticket.suggested_script}
+                    onClick={() => void handleCopyScript()}
+                  >
+                    {copied ? <Check className='size-3.5' /> : <Copy className='size-3.5' />}
+                    {copied ? t.copied : t.copyScript}
+                  </Button>
+                </div>
+                <p
+                  className='mt-2 rounded-lg border border-border bg-surface-1 p-3.5 text-base leading-relaxed'
+                  dir='rtl'
+                >
+                  {ticket.suggested_script || '-'}
+                </p>
               </div>
             </CardContent>
           </Card>
         </div>
-      )}
 
-      {/* AI Logs & Audit Timeline */}
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-        <Card>
-          <CardHeader>
-            <CardTitle>{L('AI Pipeline Interaction Log', 'سجل مراحل الذكاء الاصطناعي')}</CardTitle>
-          </CardHeader>
-          <CardContent className='overflow-x-auto'>
-            <Table className='w-full table-fixed'>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className='w-[125px]'>{L('Stage', 'المرحلة')}</TableHead>
-                  <TableHead>{L('Status', 'الحالة')}</TableHead>
-                  <TableHead className='w-[90px] text-end'>{L('Latency', 'الزمن')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {ticket.ai_logs.map((log) => (
-                  <TableRow key={log.id}>
-                    <TableCell className='truncate font-mono text-xs whitespace-nowrap' title={log.stage}>{log.stage}</TableCell>
-                    <TableCell className='truncate text-xs' title={log.model}>{log.model}</TableCell>
-                    <TableCell className='text-end font-mono text-xs whitespace-nowrap tabular-nums'>
-                      {log.latency_ms.toFixed(1)} ms
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        {/* Sidebar Column */}
+        <div className='space-y-4 lg:col-span-4'>
+          <Card>
+            <CardHeader>
+              <CardTitle className='text-base font-medium'>
+                {L('Case Details', 'بيانات الحالة')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className='divide-y divide-border text-sm'>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Issue Type', 'نوع الشكوى')}</dt>
+                  <dd className='font-medium'>{labelForCategory(ticket.complaint_category, locale)}</dd>
+                </div>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Urgency', 'درجة الاستعجال')}</dt>
+                  <dd className='font-medium'>{labelForUrgency(ticket.complaint_urgency, locale)}</dd>
+                </div>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Customer Mood', 'حالة العميل')}</dt>
+                  <dd className='font-medium'>{labelForState(ticket.customer_state, locale)}</dd>
+                </div>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Retention Risk', 'خطر فقد العميل')}</dt>
+                  <dd className='font-medium'>{labelForChurn(ticket.churn_risk, locale)}</dd>
+                </div>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Specialist', 'الموظف المختص')}</dt>
+                  <dd className='font-medium'>{ticket.assigned_agent_name || t.unassignedOption}</dd>
+                </div>
+                <div className='flex items-center justify-between gap-3 py-2.5'>
+                  <dt className='text-xs text-muted-foreground'>{L('Received', 'وقت الاستلام')}</dt>
+                  <dd className='font-mono text-xs tabular-nums'>
+                    {formatUtcTimestamp(ticket.created_at, locale)}
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{L('Ticket Audit Timeline', 'سجل تدقيق التذكرة')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {ticket.audit_events.length === 0 ? (
-              <p className='text-sm text-muted-foreground'>{L('No audit events yet.', 'لا توجد أحداث بعد.')}</p>
-            ) : (
-              <ul className='divide-y text-xs'>
-                {ticket.audit_events.map((ev) => (
-                  <li key={ev.id} className='flex flex-col gap-1 py-2.5'>
-                    <div className='flex items-center justify-between gap-2'>
-                      <span className='font-semibold'>{ev.action}</span>
-                      <span className='font-mono text-muted-foreground tabular-nums'>
-                        {formatUtcTimestamp(ev.created_at, locale)}
-                      </span>
+          {isSupervisorOrAdmin && (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle className='text-base font-medium'>
+                    {L('Reassign Specialist', 'تحويل لموظف آخر')}
+                  </CardTitle>
+                  <CardDescription>
+                    {L('Assign this case to an available specialist in the team.', 'إسناد الحالة لأحد الموظفين المتاحين في الفريق.')}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className='space-y-3'>
+                  <div className='grid gap-1.5'>
+                    <Label htmlFor='reassign-agent-select'>{L('Specialist', 'الموظف المختص')}</Label>
+                    <Select aria-label={L('Select specialist', 'اختيار الموظف')} value={reassignAgentId} onValueChange={setReassignAgentId}>
+                      <SelectTrigger id='reassign-agent-select' aria-label={L('Select specialist', 'اختيار الموظف')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value='none'>{t.unassignedOption}</SelectItem>
+                        {agents.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {a.name} ({a.current_load}/{a.capacity})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className='grid gap-1.5'>
+                    <Label htmlFor='reassign-note-input'>{L('Note (optional)', 'سبب التحويل (اختياري)')}</Label>
+                    <Textarea
+                      id='reassign-note-input'
+                      rows={2}
+                      value={reassignNote}
+                      onChange={(ev) => setReassignNote(ev.target.value)}
+                      placeholder={L('Reason for reassignment', 'سبب تحويل الحالة')}
+                    />
+                  </div>
+
+                  <div className='flex flex-wrap gap-2'>
+                    <Button
+                      type='button'
+                      size='sm'
+                      disabled={busy || reassignAgentId === 'none'}
+                      onClick={() => void handleReassign(false)}
+                    >
+                      {L('Save Assignment', 'حفظ التوجيه')}
+                    </Button>
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      disabled={busy}
+                      onClick={() => void handleReassign(true)}
+                    >
+                      {L('Unassign', 'إلغاء التعيين')}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className='text-base font-medium'>
+                    {L('Update Case Classification', 'تصحيح تصنيف الحالة')}
+                  </CardTitle>
+                  <CardDescription>
+                    {L('Adjust issue details if needed and recalculate priority.', 'تعديل بيانات الشكوى عند الحاجة وإعادة ترتيب الأولوية.')}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className='space-y-3'>
+                  <div className='grid gap-3'>
+                    <div className='grid gap-1.5'>
+                      <Label htmlFor='edit-category'>{L('Issue Type', 'نوع الشكوى')}</Label>
+                      <Select aria-label={L('Issue Type', 'نوع الشكوى')} value={editCat} onValueChange={setEditCat}>
+                        <SelectTrigger id='edit-category' aria-label={L('Issue Type', 'نوع الشكوى')}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COMPLAINT_CATEGORIES.map((c) => (
+                            <SelectItem key={c} value={c}>
+                              {labelForCategory(c, locale)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <span className='text-muted-foreground'>{ev.actor}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                    <div className='grid gap-1.5'>
+                      <Label htmlFor='edit-urgency'>{L('Urgency', 'درجة الاستعجال')}</Label>
+                      <Select aria-label={L('Urgency', 'درجة الاستعجال')} value={editUrg} onValueChange={setEditUrg}>
+                        <SelectTrigger id='edit-urgency' aria-label={L('Urgency', 'درجة الاستعجال')}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COMPLAINT_URGENCIES.map((u) => (
+                            <SelectItem key={u} value={u}>
+                              {labelForUrgency(u, locale)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className='grid gap-1.5'>
+                      <Label htmlFor='edit-state'>{L('Customer Mood', 'حالة العميل')}</Label>
+                      <Select aria-label={L('Customer Mood', 'حالة العميل')} value={editState} onValueChange={setEditState}>
+                        <SelectTrigger id='edit-state' aria-label={L('Customer Mood', 'حالة العميل')}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CUSTOMER_STATES.filter((st) => st !== 'unclear').map((st: string) => (
+                            <SelectItem key={st} value={st}>
+                              {labelForState(st, locale)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className='grid gap-1.5'>
+                      <Label htmlFor='edit-churn'>{L('Retention Risk', 'خطر فقد العميل')}</Label>
+                      <Select aria-label={L('Retention Risk', 'خطر فقد العميل')} value={editChurn} onValueChange={setEditChurn}>
+                        <SelectTrigger id='edit-churn' aria-label={L('Retention Risk', 'خطر فقد العميل')}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CHURN_RISKS.map((ch) => (
+                            <SelectItem key={ch} value={ch}>
+                              {labelForChurn(ch, locale)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className='grid gap-1.5'>
+                      <Label htmlFor='edit-supervisor-note'>{L('Supervisor Note', 'ملاحظة المشرف')}</Label>
+                      <Textarea
+                        id='edit-supervisor-note'
+                        rows={2}
+                        value={editNote}
+                        onChange={(ev) => setEditNote(ev.target.value)}
+                        placeholder={L('Optional supervisor note', 'ملاحظة اختيارية')}
+                      />
+                    </div>
+                  </div>
+
+                  {preview && (
+                    <Alert>
+                      <AlertDescription className='space-y-1 text-xs'>
+                        <div>
+                          <strong>{L('Updated Priority:', 'الأولوية الجديدة:')}</strong>{' '}
+                          {preview.priority_score ?? '-'} ({preview.queue_priority || '-'})
+                        </div>
+                        <div>
+                          <strong>{L('Recommended Specialist:', 'الموظف المقترح:')}</strong>{' '}
+                          {preview.recommended_agent_name || t.unassignedOption}
+                        </div>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className='flex flex-wrap gap-2'>
+                    <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void handlePreview()}>
+                      {t.previewCorrection}
+                    </Button>
+                    <Button type='button' size='sm' disabled={busy} onClick={() => setConfirmOpen(true)}>
+                      {t.confirmCorrection}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </div>
       </div>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {L('Confirm Label Correction?', 'تأكيد تصحيح التصنيفات؟')}
+              {L('Save Updated Case Details?', 'حفظ التعديلات وتحديث الأولوية؟')}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {L(
-                'Modified fields will be marked as human-verified, priority and routing will be recalculated, and an immutable audit event will be recorded.',
-                'سيتم توثيق الحقول المعدلة كمصدر بشري وإعادة حساب الأولوية والتوجيه وتسجيل الحدث في سجل التدقيق.'
+                'Case priority and specialist assignment will update automatically based on your changes.',
+                'سيتم تحديث أولوية الحالة والموظف المقترح تلقائيا بناء على التعديلات.'
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{L('Cancel', 'إلغاء')}</AlertDialogCancel>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleApplyCorrection()}>
-              {L('Confirm & Save', 'تأكيد وحفظ')}
+              {t.saveChanges}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {user?.role === 'agent' && (
+        <TicketCopilotDrawer ticket={ticket} locale={locale} wsVersion={wsVersion} />
+      )}
     </Main>
   )
 }

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { useSvr } from '@/context/svr-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
@@ -14,10 +14,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Main } from '@/components/layout/main'
+import { SlaCountdownBadge } from '@/components/svr/sla-badge'
 import { BucketText, PriorityScoreAvatar, TicketStatusText } from '@/components/svr/status-badges'
 import { api, ApiError } from '@/lib/api'
 import { UI_COPY, formatTicketSummary, labelForCategory, labelForReviewReason } from '@/lib/i18n'
-import { formatPct, formatUtcTimestamp } from '@/lib/taxonomy'
+import { formatUtcTimestamp } from '@/lib/taxonomy'
 import type { AgentResponse, TicketSummary } from '@/lib/types'
 
 const REVIEW_REASONS = [
@@ -59,11 +60,11 @@ export function ReviewQueuePage() {
       setItems(ticketRes.items)
       setAgents(agentRes.filter((a) => a.active))
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to load Human Routing Queue.')
+      setError(err instanceof ApiError ? err.detail : L('Failed to load Needs Review queue.', 'تعذر تحميل قائمة المراجعة.'))
     } finally {
       setLoading(false)
     }
-  }, [reasonFilter])
+  }, [reasonFilter, isAr])
 
   useEffect(() => {
     setLoading(true)
@@ -74,7 +75,7 @@ export function ReviewQueuePage() {
     if (wsVersion > 0) void load()
   }, [wsVersion, load])
 
-  const handleAssignAndResolve = async (ticket: TicketSummary) => {
+  const handleAssignAndClear = async (ticket: TicketSummary) => {
     const chosen = selectedAgent[ticket.id] ?? ticket.assigned_agent_id ?? ''
     setBusyId(ticket.id)
     try {
@@ -82,17 +83,17 @@ export function ReviewQueuePage() {
         assigned_agent_id: chosen || undefined,
         needs_human_review: false,
         status: chosen ? 'ready' : undefined,
-        note: 'Resolved from Human Routing Queue',
+        note: 'Verified and assigned from Needs Review queue',
       })
       toast.success(
         L(
-          `Ticket #${ticket.id.slice(0, 8)} updated and cleared from review queue.`,
-          `تمت مراجعة وتوجيه التذكرة #${ticket.id.slice(0, 8)}.`
+          `Case #${ticket.id.slice(0, 4).toUpperCase()} assigned and cleared from review.`,
+          `تمت مراجعة وتوجيه الحالة #${ticket.id.slice(0, 4).toUpperCase()}.`
         )
       )
       await Promise.all([load(), refreshReviewBadge()])
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Could not update ticket.')
+      toast.error(err instanceof ApiError ? err.detail : L('Could not assign case.', 'تعذر توجيه الحالة.'))
     } finally {
       setBusyId(null)
     }
@@ -100,43 +101,41 @@ export function ReviewQueuePage() {
 
   return (
     <Main>
-      <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+      <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
         <div>
-          <h1 className='text-2xl font-bold tracking-tight'>
-            {L('Human Routing Queue', 'قائمة المراجعة والتوجيه البشري')}
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {L('Cases Needing Supervisor Review', 'حالات تحتاج مراجعة المشرف')}
           </h1>
-          <p className='text-sm text-muted-foreground'>
+          <p className='mt-1 max-w-prose text-sm text-muted-foreground'>
             {L(
-              'Escalated voicemails requiring human intervention (low confidence, uncertain transcript, no eligible agent, kill switch, or processing error). Proactive 5% QA sampling is tracked separately on Overview & Model Evaluation.',
-              'الرسائل المحولة للتدخل البشري فقط (انخفاض الثقة، عدم وضوح النص، تعذر التوفر، إيقاف التوجيه، أو خطأ معالجة). عينة الجودة الأسبوعية 5% متابعة منفصلة في النظرة العامة وتقييم النماذج.'
+              'Customer cases requiring quick verification or manual specialist assignment.',
+              'حالات عملاء تحتاج لتأكيد نوع الشكوى أو تعيينها يدويا لأحد موظفي القسم.'
             )}
           </p>
         </div>
-        <Button variant='outline' onClick={() => void load()} disabled={loading}>
+        <Button variant='outline' size='sm' onClick={() => void load()} disabled={loading}>
           <RefreshCw className='size-4' />
           <span>{L('Refresh', 'تحديث')}</span>
         </Button>
       </div>
 
-      <Card className='mb-4'>
+      <Card className='mb-6'>
         <CardContent className='flex flex-wrap items-center justify-between gap-3 pt-4'>
-          <div className='flex items-center gap-3'>
-            <Select value={reasonFilter} onValueChange={setReasonFilter}>
-              <SelectTrigger className='w-64'>
-                <SelectValue placeholder={L('Filter by Review Reason', 'تصفية حسب السبب')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value='all'>{t.allOption}</SelectItem>
-                {REVIEW_REASONS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {labelForReviewReason(r, locale)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Select aria-label={L('Filter by review reason', 'تصفية حسب سبب المراجعة')} value={reasonFilter} onValueChange={setReasonFilter}>
+            <SelectTrigger className='w-64' aria-label={L('Filter by review reason', 'تصفية حسب سبب المراجعة')}>
+              <SelectValue placeholder={L('Filter by reason', 'تصفية حسب السبب')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='all'>{t.allOption}</SelectItem>
+              {REVIEW_REASONS.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {labelForReviewReason(r, locale)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className='text-sm text-muted-foreground tabular-nums'>
-            {items.length} {L('tickets awaiting human review', 'تذكرة في انتظار المراجعة')}
+            {items.length} {L('cases awaiting review', 'حالة في انتظار المراجعة')}
           </span>
         </CardContent>
       </Card>
@@ -153,103 +152,108 @@ export function ReviewQueuePage() {
       ) : items.length === 0 ? (
         <Card>
           <CardContent className='flex flex-col items-center gap-2 py-12 text-center'>
-            <CheckCircle2 className='size-8 text-emerald-600' />
+            <CheckCircle2 className='size-8 text-status-success' />
             <p className='text-sm font-medium'>
-              {L('Human Routing Queue is clear.', 'قائمة المراجعة البشرية فارغة.')}
+              {L('All cases are verified and assigned.', 'لا توجد حالات تنتظر المراجعة حاليا.')}
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className='space-y-3'>
+        <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
           {items.map((ticket) => (
-            <Card key={ticket.id}>
-              <CardHeader className='pb-3'>
-                <div className='flex flex-wrap items-start justify-between gap-3'>
-                  <div className='flex items-start gap-3'>
+            <article
+              key={ticket.id}
+              className='flex min-h-[280px] flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5'
+            >
+              <div className='space-y-3'>
+                <div className='flex items-start justify-between gap-3'>
+                  <div className='flex min-w-0 items-start gap-3'>
                     <PriorityScoreAvatar score={ticket.priority_score} bucket={ticket.queue_priority} size='md' />
-                    <div>
-                      <CardTitle className='flex flex-wrap items-center gap-2 text-base'>
-                        <Link
-                          to='/tickets/$id'
-                          params={{ id: ticket.id }}
-                          className='hover:underline'
-                        >
-                          {labelForCategory(ticket.complaint_category, locale)}
-                        </Link>
-                        <span className='font-mono text-xs text-muted-foreground'>
-                          #{ticket.id.slice(0, 8)}
-                        </span>
-                        <span className='inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400'>
-                          <AlertTriangle className='size-3.5' />
-                          {labelForReviewReason(ticket.review_reason, locale)}
-                        </span>
-                      </CardTitle>
-                      <CardDescription className='mt-1'>
-                        <span className='font-mono'>{ticket.file_name}</span> ·{' '}
-                        {L('Confidence', 'الثقة')}:{' '}
-                        <strong className='tabular-nums'>{formatPct(ticket.confidence)}</strong> /{' '}
-                        {formatPct(ticket.confidence_threshold_snapshot, 0)} ·{' '}
-                        {formatUtcTimestamp(ticket.created_at, locale)}
-                      </CardDescription>
+                    <div className='min-w-0'>
+                      <Link
+                        to='/tickets/$id'
+                        params={{ id: ticket.id }}
+                        className='block truncate text-base font-medium hover:underline'
+                      >
+                        {labelForCategory(ticket.complaint_category, locale)}
+                      </Link>
+                      <div className='mt-1 flex items-center gap-2 text-xs text-muted-foreground tabular-nums'>
+                        <span className='font-mono'>#{ticket.id.slice(0, 4).toUpperCase()}</span>
+                        <span>·</span>
+                        <span>{formatUtcTimestamp(ticket.created_at, locale)}</span>
+                      </div>
                     </div>
                   </div>
-                  <div className='flex items-center gap-3'>
-                    <TicketStatusText status={ticket.status} locale={locale} />
-                    <BucketText bucket={ticket.queue_priority} locale={locale} />
-                  </div>
+                  <SlaCountdownBadge
+                    createdAt={ticket.created_at}
+                    priority={ticket.queue_priority}
+                    status={ticket.status}
+                    slaDueAt={ticket.sla_due_at}
+                    slaTargetMinutes={ticket.sla_target_minutes}
+                    slaState={ticket.sla_state}
+                    firstCallbackAt={ticket.first_callback_at}
+                    responseTimeSeconds={ticket.response_time_seconds}
+                    slaDelaySeconds={ticket.sla_delay_seconds}
+                    slaRemainingSeconds={ticket.sla_remaining_seconds}
+                    locale={locale}
+                  />
                 </div>
-              </CardHeader>
-              <CardContent className='space-y-3'>
-                <p className='text-sm' dir='auto'>
+
+                <div className='flex flex-wrap items-center gap-1.5'>
+                  <TicketStatusText status={ticket.status} locale={locale} />
+                  <BucketText bucket={ticket.queue_priority} locale={locale} />
+                  <span className='inline-flex items-center gap-1 rounded-md border border-status-warning/35 bg-status-warning-bg px-2 py-0.5 text-xs font-medium text-status-warning-fg'>
+                    <AlertTriangle className='size-3.5 shrink-0' />
+                    {labelForReviewReason(ticket.review_reason, locale)}
+                  </span>
+                </div>
+
+                <p className='line-clamp-3 max-w-prose text-sm leading-relaxed text-foreground/90' dir='auto'>
                   {formatTicketSummary(ticket, locale)}
                 </p>
-                {ticket.route_reason && ticket.summary && (
-                  <p className='text-xs text-muted-foreground'>
-                    <strong>{L('Pipeline context:', 'سياق خط المعالجة:')}</strong>{' '}
-                    {ticket.route_reason}
-                  </p>
-                )}
+              </div>
 
-                <div className='flex flex-wrap items-center gap-3 border-t pt-3'>
-                  <Select
-                    value={selectedAgent[ticket.id] ?? ticket.assigned_agent_id ?? 'none'}
-                    onValueChange={(val) =>
-                      setSelectedAgent((prev) => ({
-                        ...prev,
-                        [ticket.id]: val === 'none' ? '' : val,
-                      }))
-                    }
-                  >
-                    <SelectTrigger className='w-64'>
-                      <SelectValue placeholder={L('Assign Agent', 'تعيين موظف')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value='none'>{t.unassignedOption}</SelectItem>
-                      {agents.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.name} ({a.current_load}/{a.capacity})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className='space-y-2.5 border-t border-border pt-3'>
+                <Select
+                  aria-label={L('Select specialist', 'اختيار الموظف')}
+                  value={selectedAgent[ticket.id] ?? ticket.assigned_agent_id ?? 'none'}
+                  onValueChange={(val) =>
+                    setSelectedAgent((prev) => ({
+                      ...prev,
+                      [ticket.id]: val === 'none' ? '' : val,
+                    }))
+                  }
+                >
+                  <SelectTrigger className='w-full' aria-label={L('Select specialist', 'اختيار الموظف')}>
+                    <SelectValue placeholder={L('Assign Specialist', 'تعيين موظف')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='none'>{t.unassignedOption}</SelectItem>
+                    {agents.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name} ({a.current_load}/{a.capacity})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
+                <div className='flex items-center justify-between gap-2'>
                   <Button
                     size='sm'
                     disabled={busyId === ticket.id}
-                    onClick={() => void handleAssignAndResolve(ticket)}
+                    onClick={() => void handleAssignAndClear(ticket)}
                   >
                     <UserCheck className='size-4' />
-                    {L('Assign & Clear Review', 'تعيين وإنهاء المراجعة')}
+                    {L('Assign & Approve', 'تعيين واعتماد')}
                   </Button>
-
                   <Button variant='outline' size='sm' asChild>
                     <Link to='/tickets/$id' params={{ id: ticket.id }}>
-                      {L('Inspect Evidence', 'فحص التفاصيل')}
+                      {L('Open Case', 'عرض الحالة')}
                     </Link>
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </article>
           ))}
         </div>
       )}

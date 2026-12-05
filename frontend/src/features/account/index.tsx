@@ -265,18 +265,18 @@ export function AccountPage() {
           <CardContent className='space-y-4 text-sm'>
             <div className='grid gap-3 sm:grid-cols-2'>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
-                <span className='text-muted-foreground'>{L('Session Cookie', 'ملف الجلسة')}</span>
-                <span className='inline-flex items-center gap-1.5 font-semibold text-[#008A3E] dark:text-[#00E676]'>
+                <span className='text-muted-foreground'>{L('Session Status', 'حالة الجلسة')}</span>
+                <span className='inline-flex items-center gap-1.5 font-medium text-status-success-fg'>
                   <CheckCircle2 className='size-3.5' />
-                  HttpOnly + CSRF
+                  {L('Active & Protected', 'نشطة ومحمية')}
                 </span>
               </div>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
-                <span className='text-muted-foreground'>{L('WebSocket Sync', 'المزامنة الفورية')}</span>
+                <span className='text-muted-foreground'>{L('Live Updates', 'التحديثات المباشرة')}</span>
                 <div className='flex items-center gap-2'>
-                  <span className='inline-flex items-center gap-1 font-mono text-xs'>
-                    <Wifi className='size-3.5 text-primary' />
-                    {wsStatus}
+                  <span className='inline-flex items-center gap-1 text-xs'>
+                    <Wifi className='size-3.5 text-muted-foreground' />
+                    {wsStatus === 'connected' ? L('Connected', 'متصل') : L('Reconnecting', 'جاري الاتصال')}
                   </span>
                   {wsStatus !== 'connected' && (
                     <Button variant='ghost' size='sm' className='h-6 px-2 text-xs' onClick={reconnectWs}>

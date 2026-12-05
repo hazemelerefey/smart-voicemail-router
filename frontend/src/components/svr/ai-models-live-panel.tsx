@@ -133,13 +133,13 @@ export function AiModelsLivePanel({
                 </span>
                 <span
                   className={`${SOLID_PILL_BASE} ${
-                    wsConnected ? 'bg-[#00C853]' : 'bg-[#2979FF]'
+                    wsConnected ? 'bg-status-success-bg text-status-success-fg' : 'bg-status-info-bg text-status-info-fg'
                   }`}
                 >
                   {wsConnected ? L('Real-time Stream', 'بث مباشر') : L('Live DB', 'متصل')}
                 </span>
               </div>
-              <p className='mt-0.5 text-xs text-muted-foreground'>
+              <p className='mt-0.5 max-w-prose text-xs text-muted-foreground'>
                 {L(
                   `Updated ${formatUtcTimestamp(telemetry.generated_at, locale)} · Active WS ${telemetry.active_ws_connections} · Last 3 results per model auto-refresh on every ticket`,
                   `آخر تحديث ${formatUtcTimestamp(telemetry.generated_at, locale)} · تحديث تلقائي لآخر 3 نتائج لكل نموذج مع كل تذكرة`
@@ -260,7 +260,7 @@ export function AiModelsLivePanel({
                 </div>
                 <div>
                   <CardTitle className='text-base'>{cohere_asr.name}</CardTitle>
-                  <CardDescription className='font-mono text-[11px]'>{cohere_asr.model_id}</CardDescription>
+                  <CardDescription className='font-mono text-xs'>{cohere_asr.model_id}</CardDescription>
                 </div>
               </div>
               <StatusPill status={cohere_asr.status} label={`${cohere_asr.device.toUpperCase()} · INT8`} />
@@ -315,9 +315,9 @@ export function AiModelsLivePanel({
                       key={item.ticket_id}
                       to='/tickets/$id'
                       params={{ id: item.ticket_id }}
-                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors hover:border-ring'
+                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors motion-reduce:transition-none hover:border-ring'
                     >
-                      <div className='flex items-center justify-between gap-2 text-[11px]'>
+                      <div className='flex items-center justify-between gap-2 text-xs'>
                         <span className='truncate font-mono font-semibold text-foreground'>{item.file_name}</span>
                         <div className='flex shrink-0 items-center gap-1.5'>
                           <StatusPill status={item.status} />
@@ -329,7 +329,7 @@ export function AiModelsLivePanel({
                       <p className='mt-1 line-clamp-2 text-xs text-foreground/90' dir='auto'>
                         {item.transcript_preview || '-'}
                       </p>
-                      <div className='mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums'>
+                      <div className='mt-1.5 flex items-center justify-between text-xs text-muted-foreground tabular-nums'>
                         <span dir='ltr'>
                           logprob: {item.min_avg_logprob !== null && item.min_avg_logprob !== undefined ? item.min_avg_logprob.toFixed(3) : '-'} · nsp:{' '}
                           {item.max_no_speech_prob !== null && item.max_no_speech_prob !== undefined ? item.max_no_speech_prob.toFixed(2) : '-'}
@@ -354,7 +354,7 @@ export function AiModelsLivePanel({
                 </div>
                 <div>
                   <CardTitle className='text-base'>{marbert_v2.name}</CardTitle>
-                  <CardDescription className='font-mono text-[11px]'>{marbert_v2.model_id}</CardDescription>
+                  <CardDescription className='font-mono text-xs'>{marbert_v2.model_id}</CardDescription>
                 </div>
               </div>
               <StatusPill status={marbert_v2.status} label={marbert_v2.backend.toUpperCase()} />
@@ -382,20 +382,20 @@ export function AiModelsLivePanel({
               </div>
 
               <div className='space-y-2 rounded-md border border-border bg-[var(--chart-canvas)] p-2.5'>
-                <div className='text-[11px] font-semibold uppercase tracking-wider text-muted-foreground'>
+                <div className='text-xs font-medium text-muted-foreground'>
                   {L('Per-Head Mean Confidence', 'متوسط ثقة كل نموذج فرعي')}
                 </div>
                 {(['complaint_category', 'complaint_urgency', 'customer_state', 'churn_risk'] as const).map((field) => {
                   const val = marbert_v2.per_head_avg_confidence[field] ?? 0
                   return (
                     <div key={field} className='space-y-1'>
-                      <div className='flex items-center justify-between text-[11px]'>
+                      <div className='flex items-center justify-between text-xs'>
                         <span className='text-foreground'>{HEAD_LABELS[field][locale]}</span>
-                        <span className='font-mono font-bold text-foreground tabular-nums'>{formatPct(val, 1)}</span>
+                        <span className='font-mono font-semibold text-foreground tabular-nums'>{formatPct(val, 1)}</span>
                       </div>
                       <div className='h-1.5 w-full overflow-hidden rounded-full bg-border'>
                         <div
-                          className='h-full rounded-full bg-[#2979FF]'
+                          className='h-full rounded-full bg-status-info'
                           style={{ width: `${Math.min(100, Math.round(val * 100))}%` }}
                         />
                       </div>
@@ -423,9 +423,9 @@ export function AiModelsLivePanel({
                       key={item.ticket_id}
                       to='/tickets/$id'
                       params={{ id: item.ticket_id }}
-                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors hover:border-ring'
+                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors motion-reduce:transition-none hover:border-ring'
                     >
-                      <div className='flex items-center justify-between gap-2 text-[11px]'>
+                      <div className='flex items-center justify-between gap-2 text-xs'>
                         <span className='truncate font-semibold text-foreground'>
                           {labelForCategory(item.complaint_category, locale)}
                         </span>
@@ -438,7 +438,7 @@ export function AiModelsLivePanel({
                           </span>
                         </div>
                       </div>
-                      <div className='mt-2 flex flex-wrap items-center gap-1.5 text-[11px]'>
+                      <div className='mt-2 flex flex-wrap items-center gap-1.5 text-xs'>
                         <span className={`${SUB_TAG_BASE} ${urgencyPillBg(item.complaint_urgency)}`}>
                           {item.complaint_urgency ?? '-'}
                         </span>
@@ -470,7 +470,7 @@ export function AiModelsLivePanel({
                 </div>
                 <div>
                   <CardTitle className='text-base'>{voicegate_orchestrator.name}</CardTitle>
-                  <CardDescription className='font-mono text-[11px]'>
+                  <CardDescription className='font-mono text-xs'>
                     {voicegate_orchestrator.model_id} + {voicegate_orchestrator.embed_model}
                   </CardDescription>
                 </div>
@@ -501,7 +501,7 @@ export function AiModelsLivePanel({
                 </div>
               </div>
 
-              <div className='grid grid-cols-4 gap-1.5 rounded-md border border-border bg-[var(--chart-canvas)] p-2 text-center text-[11px]'>
+              <div className='grid grid-cols-4 gap-1.5 rounded-md border border-border bg-[var(--chart-canvas)] p-2 text-center text-xs'>
                 <div>
                   <div className='flex items-center justify-center gap-1 text-muted-foreground'>
                     <Database className='size-3' /> Ep
@@ -547,9 +547,9 @@ export function AiModelsLivePanel({
                       key={item.ticket_id}
                       to='/tickets/$id'
                       params={{ id: item.ticket_id }}
-                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors hover:border-ring'
+                      className='block rounded-md border border-border bg-[var(--chart-canvas)] p-2.5 transition-colors motion-reduce:transition-none hover:border-ring'
                     >
-                      <div className='flex items-center justify-between gap-2 text-[11px]'>
+                      <div className='flex items-center justify-between gap-2 text-xs'>
                         <div className='flex items-center gap-1.5'>
                           <StatusPill status={item.adjudicator_mode} />
                           <span className={`${SUB_TAG_BASE} ${gatePillBg(item.gate_status)}`}>
@@ -565,7 +565,7 @@ export function AiModelsLivePanel({
                         {item.memory_episodes_used} {L('ep', 'تجربة')} (sim{' '}
                         {item.max_episode_similarity.toFixed(2)}) · {formatPct(item.calibrated_confidence, 1)}
                       </p>
-                      <div className='mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground'>
+                      <div className='mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground'>
                         <span className='truncate'>
                           {item.changed_fields.length > 0
                             ? `${L('Adjusted', 'عدل')}: ${item.changed_fields.join(', ')}`

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Header } from '@/components/layout/header'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
+import { AssistantNotificationsPopover } from '@/components/svr/assistant-notifications-popover'
 import { QueueStreamStatus } from '@/components/svr/queue-stream-status'
 import { ThemeSwitch } from '@/components/theme-switch'
 
@@ -11,10 +12,15 @@ export function SvrHeader() {
   const { locale, setLocale } = useSvr()
 
   return (
-    <Header fixed>
-      <Search placeholder={locale === 'ar' ? 'بحث...' : 'Search'} />
-      <div className='ms-auto flex items-center gap-2'>
-        <QueueStreamStatus />
+    <Header fixed className='pe-3 sm:pe-4'>
+      <div className='min-w-0 flex-1'>
+        <Search placeholder={locale === 'ar' ? 'بحث...' : 'Search'} />
+      </div>
+      <div className='ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2'>
+        <div className='hidden sm:flex items-center'>
+          <QueueStreamStatus />
+        </div>
+        <AssistantNotificationsPopover />
 
         <Button
           variant='ghost'

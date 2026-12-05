@@ -123,28 +123,28 @@ export function SupportPage() {
                   <Badge variant='destructive'>{L('Urgent', 'عاجل جدا')}</Badge>
                   <span className='text-muted-foreground'>{L('Score 5 - 6', 'الدرجة 5 - 6')}</span>
                 </div>
-                <span className='font-mono font-semibold'>15 min</span>
+                <span className='font-mono font-semibold tabular-nums'>15 min</span>
               </div>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
                 <div className='flex items-center gap-2'>
                   <Badge variant='secondary'>{L('High', 'مرتفع')}</Badge>
                   <span className='text-muted-foreground'>{L('Score 4', 'الدرجة 4')}</span>
                 </div>
-                <span className='font-mono font-semibold'>1 hour</span>
+                <span className='font-mono font-semibold tabular-nums'>30 min</span>
               </div>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
                 <div className='flex items-center gap-2'>
                   <Badge variant='outline'>{L('Normal', 'عادي')}</Badge>
                   <span className='text-muted-foreground'>{L('Score 3', 'الدرجة 3')}</span>
                 </div>
-                <span className='font-mono font-semibold'>4 hours</span>
+                <span className='font-mono font-semibold tabular-nums'>1 hour</span>
               </div>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
                 <div className='flex items-center gap-2'>
                   <Badge variant='outline'>{L('Low', 'منخفض')}</Badge>
                   <span className='text-muted-foreground'>{L('Score 1 - 2', 'الدرجة 1 - 2')}</span>
                 </div>
-                <span className='font-mono font-semibold'>24 hours</span>
+                <span className='font-mono font-semibold tabular-nums'>2 hours</span>
               </div>
             </CardContent>
           </Card>

@@ -406,8 +406,10 @@ export function EvaluationPage() {
                             </TableCell>
                             <TableCell>
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 text-white shadow-xs ${
-                                  passed ? 'bg-[#00C853]' : 'bg-[#FF1744]'
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium leading-4 ${
+                                  passed
+                                    ? 'bg-status-success-bg text-status-success-fg'
+                                    : 'bg-status-urgent-bg text-status-urgent-fg'
                                 }`}
                               >
                                 {passed ? <CheckCircle2 className='size-3' /> : <AlertTriangle className='size-3' />}
