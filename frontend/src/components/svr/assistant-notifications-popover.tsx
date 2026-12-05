@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   Bell,
-  Bot,
   Building2,
   CalendarClock,
   CheckCheck,
@@ -17,6 +16,7 @@ import { useSvr } from '@/context/svr-provider'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { AgentPersonaAvatar } from '@/components/svr/svr-avatars'
 import { api } from '@/lib/api'
 import { formatUtcTimestamp } from '@/lib/taxonomy'
 import type { AssistantNotificationItem } from '@/lib/types'
@@ -137,8 +137,8 @@ export function AssistantNotificationsPopover() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align='end' className='w-[360px] p-0 sm:w-[400px]'>
-        <div className='flex items-center justify-between border-b px-3.5 py-2.5'>
+      <PopoverContent align='end' className='w-[360px] p-0 sm:w-[400px] dark:border-white/15 dark:bg-[#000000]'>
+        <div className='flex items-center justify-between border-b px-3.5 py-2.5 dark:border-white/10 dark:bg-[#000000]'>
           <div className='flex items-center gap-2 text-xs font-medium'>
             <Bell className='size-4 text-muted-foreground' />
             <span>{L('Notifications', 'الإشعارات')}</span>
@@ -199,8 +199,8 @@ export function AssistantNotificationsPopover() {
               return (
                 <div
                   key={n.id}
-                  className={`space-y-1.5 p-3 text-xs transition-colors hover:bg-muted/40 ${
-                    n.is_read ? 'opacity-80' : 'bg-surface-1'
+                  className={`space-y-1.5 p-3 text-xs transition-colors hover:bg-muted/40 dark:hover:bg-[#111111] ${
+                    n.is_read ? 'opacity-75 dark:bg-[#000000]' : 'bg-surface-1 dark:bg-[#0a0a0a]'
                   }`}
                 >
                   <div className='flex items-start justify-between gap-2'>
@@ -212,17 +212,17 @@ export function AssistantNotificationsPopover() {
                     >
                       {isFromAgent ? (
                         <span
-                          className='mt-0.5 inline-flex shrink-0 items-center gap-1 rounded bg-status-info-bg px-1 py-0.5 text-status-info-fg'
+                          className='mt-0.5 inline-flex shrink-0 items-center'
                           title={L('Notification from AI Agent', 'إشعار من المساعد الذكي')}
                         >
-                          <Bot className='size-3.5' />
+                          <AgentPersonaAvatar role={user?.role} size={18} className='rounded-md' />
                         </span>
                       ) : (
                         <Bell className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />
                       )}
                       <span className='leading-snug'>{n.title}</span>
                     </button>
-                    {!n.is_read && <span className='mt-1.5 size-2 shrink-0 rounded-full bg-brand-accent' />}
+                    {!n.is_read && <span className='mt-1.5 size-2 shrink-0 rounded-full bg-[#2979FF]' />}
                   </div>
 
                   <p className='line-clamp-2 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap' dir='auto'>
@@ -248,7 +248,7 @@ export function AssistantNotificationsPopover() {
           )}
         </div>
 
-        <div className='border-t bg-surface-1 px-3 py-2 text-center'>
+        <div className='border-t bg-surface-1 px-3 py-2 text-center dark:border-white/10 dark:bg-[#000000]'>
           <Link
             to='/assistant'
             search={{ view: 'routines' }}

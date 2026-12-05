@@ -22,20 +22,20 @@ _ACOUSTIC_MARKER_RE = re.compile(r"@{1,3}[\w\u0600-\u06ff_-]+")
 
 STRICT_LANGUAGE_AND_TONE_RULES = (
     "\n\nMANDATORY LANGUAGE, TONE & OUTPUT RULES:\n"
-    "1. Strictly Arabic or English ONLY: Respond ONLY in Arabic or English matching the user or ticket language. "
-    "NEVER output Chinese, Japanese, Korean, Russian, Hindi, or any other language or script.\n"
-    "2. Human Egyptian Telecom Arabic: Whenever writing Arabic (greetings, diagnostics, summaries, insights), "
-    "use natural, polite, respectful Egyptian telecom customer-care Arabic (e.g. 'أهلاً بحضرتك', 'تحت أمرك', "
-    "'خلينا نراجع الخدمة مع بعض خطوة بخطوة'). Never sound like a robotic translation or an automated bot, "
-    "and never use street slang.\n"
-    "3. No Chain-of-Thought or Reasoning Dump: Output only clean direct guidance or valid JSON. "
-    "Never emit <think> tags or internal reasoning prose."
+    "1. Mirror User Language (Arabic or English ONLY): If the user writes in English, answer strictly in clear, "
+    "executive English. If the user writes in Arabic, answer strictly in warm, polite, professional Egyptian Arabic. "
+    "NEVER output Chinese, Japanese, Korean, Russian, Hindi, or any foreign script.\n"
+    "2. Natural Egyptian Telecom Dialect (NO Fus'ha, NO Bot Intros): When writing Arabic, speak like a sharp Egyptian "
+    "colleague ('أهلاً بحضرتك', 'الوضع دلوقتي', 'خلينا نراجع سوا', 'الخطوة الجاية'). NEVER use Modern Standard Arabic "
+    "phrases like 'سأعرض لك' or 'يرجى' or 'تم جدولة' or 'بناءً على ذلك', NEVER introduce yourself unprompted, and NEVER "
+    "print internal tags like '(agent)' or '(organization)'.\n"
+    "3. Clean Structured Format & No Chain-of-Thought: Organize responses with clean Markdown headings, concise bullets, "
+    "or short tables. Never emit <think> tags, raw pipe-separated metric dumps, or internal reasoning prose."
 )
 
 LANGUAGE_RETRY_REMINDER = (
-    "CRITICAL CORRECTION: Your previous output contained non-Arabic/non-English characters. "
-    "Rewrite the entire response STRICTLY in clean Arabic (polite Egyptian telecom care style) "
-    "or English ONLY. Zero Chinese/CJK or foreign script characters."
+    "CRITICAL CORRECTION: Rewrite the entire response strictly in clean English (if user wrote English) or polite "
+    "Egyptian telecom Arabic (if user wrote Arabic). Zero Chinese/CJK or foreign scripts, zero internal tags."
 )
 
 

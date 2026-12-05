@@ -1,7 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { FileText, LifeBuoy, LogOut, ShieldCheck, User } from 'lucide-react'
 import { useSvr } from '@/context/svr-provider'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -12,16 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { OperatorProfileAvatar } from '@/components/svr/svr-avatars'
 import { UI_COPY } from '@/lib/i18n'
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('')
-}
 
 export function ProfileDropdown() {
   const { user, logout, locale } = useSvr()
@@ -38,12 +29,8 @@ export function ProfileDropdown() {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant='ghost' className='relative h-8 w-8 rounded-full' aria-label={user.full_name}>
-          <Avatar className='h-8 w-8'>
-            <AvatarFallback className='bg-primary text-primary-foreground text-xs font-semibold'>
-              {initials(user.full_name)}
-            </AvatarFallback>
-          </Avatar>
+        <Button variant='ghost' className='relative h-8 w-8 rounded-full p-0' aria-label={user.full_name}>
+          <OperatorProfileAvatar name={user.full_name} role={user.role} size={32} rounded='full' />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className='w-56' align='end' forceMount>

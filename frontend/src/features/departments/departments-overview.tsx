@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Award,
@@ -12,14 +13,16 @@ import {
 } from 'lucide-react'
 import { useSvr } from '@/context/svr-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Main } from '@/components/layout/main'
+import { KpiCard } from '@/components/svr/kpi-card'
+import { GradeTag, SVR_TAG_BASE } from '@/components/svr/status-badges'
+import { OperatorProfileAvatar } from '@/components/svr/svr-avatars'
 import { api, ApiError } from '@/lib/api'
 import { formatPct } from '@/lib/taxonomy'
 import type { WorkforceOverviewResponse } from '@/lib/types'
-import { DepartmentDetailContent, formatResponseSpeed, ratingBadgeClass } from './department-detail'
+import { DepartmentDetailContent, formatResponseSpeed } from './department-detail'
 
 export function DepartmentsOverviewPage() {
   const { user, locale, wsVersion } = useSvr()
@@ -94,100 +97,97 @@ export function DepartmentsOverviewPage() {
         ) : data ? (
           <>
             <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-              <Card>
-                <CardHeader className='pb-2'>
-                  <CardDescription>{L('Assigned Today', 'تذاكر اليوم')}</CardDescription>
-                  <CardTitle className='text-2xl tabular-nums'>{data.total_assigned_today}</CardTitle>
-                </CardHeader>
-                <CardContent className='text-xs text-muted-foreground'>
-                  {L(`${data.department_count} departments · ${data.employee_count} employees`, `${data.department_count} أقسام · ${data.employee_count} موظف`)}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className='pb-2'>
-                  <CardDescription>{L('Resolved Today', 'المحلولة اليوم')}</CardDescription>
-                  <CardTitle className='text-2xl tabular-nums text-emerald-600 dark:text-emerald-400'>
-                    {data.total_resolved_today}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className='text-xs text-muted-foreground'>
-                  <CheckCircle2 className='me-1 inline size-3.5 text-emerald-500' />
-                  {L('Closed across teams today', 'تم إنهاؤها عبر الفرق اليوم')}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className='pb-2'>
-                  <CardDescription>{L('Open Queue Load', 'التذاكر المفتوحة')}</CardDescription>
-                  <CardTitle className='text-2xl tabular-nums'>{data.total_open_tickets}</CardTitle>
-                </CardHeader>
-                <CardContent className='text-xs text-muted-foreground'>
-                  <Users className='me-1 inline size-3.5' />
-                  {L('Active assigned & unassigned tickets', 'تذاكر نشطة بانتظار الإغلاق')}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className='pb-2'>
-                  <CardDescription>{L('Overdue SLA Tickets', 'تذاكر متأخرة عن المهلة')}</CardDescription>
-                  <CardTitle
-                    className={`text-2xl tabular-nums ${
-                      data.total_overdue_open > 0 ? 'text-status-urgent-fg' : 'text-foreground'
-                    }`}
-                  >
-                    {data.total_overdue_open}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className='text-xs text-muted-foreground'>
-                  <Clock className='me-1 inline size-3.5 text-status-urgent' />
-                  {L('Callbacks past response target', 'تجاوزت مهلة معاودة الاتصال')}
-                </CardContent>
-              </Card>
+              <KpiCard
+                title={L('Assigned Today', 'تذاكر اليوم')}
+                icon={Activity}
+                value={data.total_assigned_today}
+                pill={{
+                  label: L(`${data.department_count} departments`, `${data.department_count} أقسام`),
+                  tone: 'blue',
+                }}
+              >
+                {L(`${data.employee_count} active specialists`, `${data.employee_count} موظف مختص`)}
+              </KpiCard>
+
+              <KpiCard
+                title={L('Resolved Today', 'المحلولة اليوم')}
+                icon={CheckCircle2}
+                value={data.total_resolved_today}
+                pill={{
+                  label: data.total_resolved_today > 0 ? L('Completed', 'منجزة') : L('Today', 'اليوم'),
+                  tone: 'green',
+                }}
+              >
+                {L('Closed across teams today', 'تم إنهاؤها عبر الفرق اليوم')}
+              </KpiCard>
+
+              <KpiCard
+                title={L('Open Queue Load', 'التذاكر المفتوحة')}
+                icon={Users}
+                value={data.total_open_tickets}
+                pill={{
+                  label: L('Active queue', 'قيد العمل'),
+                  tone: 'blue',
+                }}
+              >
+                {L('Active assigned & unassigned tickets', 'تذاكر نشطة بانتظار الإغلاق')}
+              </KpiCard>
+
+              <KpiCard
+                title={L('Overdue SLA Tickets', 'تذاكر متأخرة عن المهلة')}
+                icon={Clock}
+                value={data.total_overdue_open}
+                pill={{
+                  label: data.total_overdue_open > 0 ? L('Requires focus', 'تحتاج متابعة') : L('On time', 'ملتزم'),
+                  tone: data.total_overdue_open > 0 ? 'red' : 'green',
+                }}
+              >
+                {L('Callbacks past response target', 'تجاوزت مهلة معاودة الاتصال')}
+              </KpiCard>
             </div>
 
             <div className='grid gap-4 md:grid-cols-2'>
               {data.departments.map((dept) => (
-                <Card key={dept.department_id} className='flex flex-col justify-between transition-colors motion-reduce:transition-none hover:border-brand-accent/60'>
+                <Card key={dept.department_id} className='flex flex-col justify-between transition-colors motion-reduce:transition-none hover:bg-surface-1/60'>
                   <CardHeader>
                     <div className='flex items-start justify-between gap-2'>
                       <div className='space-y-1'>
                         <CardTitle className='flex items-center gap-2 text-lg'>
-                          <Building2 className='size-4 text-brand-accent' />
+                          <Building2 className='size-4 text-muted-foreground' />
                           {locale === 'ar' ? dept.name_ar : dept.name_en}
                         </CardTitle>
                         <CardDescription>{dept.description}</CardDescription>
                       </div>
-                      <Badge
-                        variant='outline'
-                        className={
-                          dept.overdue_count > 0
-                            ? 'border-status-urgent/40 bg-status-urgent-bg text-status-urgent-fg'
-                            : 'border-status-success/35 bg-status-success-bg text-status-success-fg'
-                        }
+                      <span
+                        className={`${SVR_TAG_BASE} ${
+                          dept.overdue_count > 0 ? 'bg-[#FF1744]' : 'bg-[#00C853]'
+                        }`}
                       >
                         {dept.overdue_count > 0
                           ? L(`${dept.overdue_count} overdue`, `${dept.overdue_count} متأخرة`)
                           : L('On time', 'ملتزم')}
-                      </Badge>
+                      </span>
                     </div>
                   </CardHeader>
                   <CardContent className='space-y-4'>
                     <div className='grid grid-cols-4 gap-2 rounded-lg border bg-surface-1 p-3 text-center'>
                       <div>
                         <div className='text-xs text-muted-foreground'>{L('Team', 'الفريق')}</div>
-                        <div className='font-mono text-sm font-semibold tabular-nums'>{dept.employee_count}</div>
+                        <div className='font-mono text-sm font-semibold text-foreground tabular-nums'>{dept.employee_count}</div>
                       </div>
                       <div>
                         <div className='text-xs text-muted-foreground'>{L('Today', 'اليوم')}</div>
-                        <div className='font-mono text-sm font-semibold tabular-nums'>{dept.assigned_today}</div>
+                        <div className='font-mono text-sm font-semibold text-foreground tabular-nums'>{dept.assigned_today}</div>
                       </div>
                       <div>
                         <div className='text-xs text-muted-foreground'>{L('Solved', 'محلولة')}</div>
-                        <div className='font-mono text-sm font-semibold tabular-nums text-status-success-fg'>
+                        <div className='font-mono text-sm font-semibold text-foreground tabular-nums'>
                           {dept.resolved_today}
                         </div>
                       </div>
                       <div>
                         <div className='text-xs text-muted-foreground'>{L('On-Time', 'الالتزام')}</div>
-                        <div className='font-mono text-sm font-semibold tabular-nums'>
+                        <div className='font-mono text-sm font-semibold text-foreground tabular-nums'>
                           {formatPct(dept.sla_compliance_rate)}
                         </div>
                       </div>
@@ -225,7 +225,7 @@ export function DepartmentsOverviewPage() {
               <Card>
                 <CardHeader>
                   <CardTitle className='flex items-center gap-2 text-base'>
-                    <Award className='size-4 text-status-success' />
+                    <Award className='size-4 text-muted-foreground' />
                     {L('Top Performing Specialists', 'أفضل الموظفين أداء')}
                   </CardTitle>
                 </CardHeader>
@@ -240,20 +240,21 @@ export function DepartmentsOverviewPage() {
                         key={emp.agent_id}
                         to='/employees/$id'
                         params={{ id: emp.agent_id }}
-                        className='flex items-center justify-between rounded-lg border p-2.5 transition-colors motion-reduce:transition-none hover:bg-accent/50'
+                        className='flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-1 p-2.5 transition-colors motion-reduce:transition-none hover:bg-surface-2'
                       >
-                        <div>
-                          <div className='flex items-center gap-2 text-sm font-semibold'>
-                            <span className='font-mono text-xs text-muted-foreground'>{emp.employee_code}</span>
-                            <span>{emp.name}</span>
-                          </div>
-                          <div className='text-xs text-muted-foreground'>
-                            {emp.department_name_en || ''} · {L(`Resolved ${emp.resolved_total}`, `أغلق ${emp.resolved_total}`)} · {L('On-time', 'الالتزام')} {formatPct(emp.sla_compliance_rate)}
+                        <div className='flex min-w-0 items-center gap-2.5'>
+                          <OperatorProfileAvatar name={emp.name} role='agent' size={32} />
+                          <div className='min-w-0'>
+                            <div className='flex items-center gap-2 text-sm font-semibold text-foreground'>
+                              <span className='font-mono text-xs text-muted-foreground'>{emp.employee_code}</span>
+                              <span className='truncate'>{emp.name}</span>
+                            </div>
+                            <div className='truncate text-xs text-muted-foreground'>
+                              {emp.department_name_en || ''} · {L(`Resolved ${emp.resolved_total}`, `أغلق ${emp.resolved_total}`)} · {L('On-time', 'الالتزام')} {formatPct(emp.sla_compliance_rate)}
+                            </div>
                           </div>
                         </div>
-                        <Badge variant='outline' className={ratingBadgeClass(emp.rating_grade)}>
-                          {emp.rating_grade} · {emp.performance_score}%
-                        </Badge>
+                        <GradeTag grade={emp.rating_grade} score={emp.performance_score} />
                       </Link>
                     ))
                   )}
@@ -263,13 +264,13 @@ export function DepartmentsOverviewPage() {
               <Card>
                 <CardHeader>
                   <CardTitle className='flex items-center gap-2 text-base'>
-                    <AlertTriangle className='size-4 text-status-urgent' />
+                    <AlertTriangle className='size-4 text-muted-foreground' />
                     {L('Delayed Callback Watchlist', 'مراقبة التأخيرات والموظفين المتأخرين')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className='space-y-2.5'>
                   {data.needs_attention.length === 0 ? (
-                    <p className='text-xs text-status-success-fg'>
+                    <p className='text-xs text-muted-foreground'>
                       {L('Zero specialists currently have overdue callbacks.', 'لا يوجد موظفون متأخرون عن مهلة معاودة الاتصال حاليا.')}
                     </p>
                   ) : (
@@ -278,23 +279,26 @@ export function DepartmentsOverviewPage() {
                         key={emp.agent_id}
                         to='/employees/$id'
                         params={{ id: emp.agent_id }}
-                        className='flex items-center justify-between rounded-lg border border-status-urgent/30 bg-status-urgent-bg p-2.5 transition-colors motion-reduce:transition-none hover:opacity-90'
+                        className='flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-1 p-2.5 transition-colors motion-reduce:transition-none hover:bg-surface-2'
                       >
-                        <div>
-                          <div className='flex items-center gap-2 text-sm font-semibold text-status-urgent-fg'>
-                            <span className='font-mono text-xs'>{emp.employee_code}</span>
-                            <span>{emp.name}</span>
-                          </div>
-                          <div className='text-xs text-muted-foreground'>
-                            {L(
-                              `${emp.overdue_open_count} overdue open · Delay rate ${formatPct(emp.delay_rate)}`,
-                              `${emp.overdue_open_count} متأخرة · نسبة التأخير ${formatPct(emp.delay_rate)}`
-                            )}
+                        <div className='flex min-w-0 items-center gap-2.5'>
+                          <OperatorProfileAvatar name={emp.name} role='agent' size={32} />
+                          <div className='min-w-0'>
+                            <div className='flex items-center gap-2 text-sm font-semibold text-foreground'>
+                              <span className='font-mono text-xs text-muted-foreground'>{emp.employee_code}</span>
+                              <span className='truncate'>{emp.name}</span>
+                            </div>
+                            <div className='truncate text-xs text-muted-foreground'>
+                              {L(
+                                `${emp.overdue_open_count} overdue open · Delay rate ${formatPct(emp.delay_rate)}`,
+                                `${emp.overdue_open_count} متأخرة · نسبة التأخير ${formatPct(emp.delay_rate)}`
+                              )}
+                            </div>
                           </div>
                         </div>
-                        <Badge variant='outline' className='border-status-urgent/40 text-status-urgent-fg'>
+                        <span className={`${SVR_TAG_BASE} bg-[#FF1744] font-mono tabular-nums`}>
                           {formatPct(emp.delay_rate)}
-                        </Badge>
+                        </span>
                       </Link>
                     ))
                   )}

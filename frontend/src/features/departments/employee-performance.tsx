@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   Award,
   CheckCircle2,
   Clock,
+  Layers,
   PhoneCall,
   RefreshCw,
 } from 'lucide-react'
@@ -23,13 +25,15 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Main } from '@/components/layout/main'
+import { KpiCard } from '@/components/svr/kpi-card'
 import { SlaCountdownBadge } from '@/components/svr/sla-badge'
-import { TicketStatusText } from '@/components/svr/status-badges'
+import { GradeTag, TicketStatusText } from '@/components/svr/status-badges'
+import { OperatorProfileAvatar } from '@/components/svr/svr-avatars'
 import { api, ApiError } from '@/lib/api'
 import { labelForCategory } from '@/lib/i18n'
 import { formatPct, formatUtcTimestamp } from '@/lib/taxonomy'
 import type { EmployeePerformance } from '@/lib/types'
-import { formatResponseSpeed, ratingBadgeClass } from './department-detail'
+import { formatResponseSpeed } from './department-detail'
 
 export function EmployeePerformancePage({ agentId }: { agentId: string }) {
   const { user, locale, wsVersion } = useSvr()
@@ -80,18 +84,23 @@ export function EmployeePerformancePage({ agentId }: { agentId: string }) {
                   </Link>
                 </Button>
               )}
-              <div className='flex flex-wrap items-center gap-2.5'>
-                <span className='rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold'>
-                  {emp.employee_code || 'EMP'}
-                </span>
-                <h1 className='text-2xl font-bold tracking-tight'>{emp.name}</h1>
-                <Badge variant='outline' className='capitalize'>
-                  {emp.shift} · {emp.experience_level}
-                </Badge>
+              <div className='flex items-center gap-3.5'>
+                <OperatorProfileAvatar name={emp.name} role='agent' size={48} rounded='xl' />
+                <div className='space-y-1'>
+                  <div className='flex flex-wrap items-center gap-2.5'>
+                    <span className='rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold text-foreground'>
+                      {emp.employee_code || 'EMP'}
+                    </span>
+                    <h1 className='text-2xl font-bold tracking-tight'>{emp.name}</h1>
+                    <Badge variant='outline' className='capitalize'>
+                      {emp.shift} · {emp.experience_level}
+                    </Badge>
+                  </div>
+                  <p className='text-sm text-muted-foreground'>
+                    {emp.job_title} {emp.email ? `· ${emp.email}` : ''}
+                  </p>
+                </div>
               </div>
-              <p className='text-sm text-muted-foreground'>
-                {emp.job_title} {emp.email ? `· ${emp.email}` : ''}
-              </p>
               <div className='flex flex-wrap gap-1.5 pt-1'>
                 {emp.tech_skills.map((sk) => (
                   <Badge key={sk} variant='secondary' className='text-xs'>
@@ -108,16 +117,14 @@ export function EmployeePerformancePage({ agentId }: { agentId: string }) {
 
             <div className='flex items-center gap-3'>
               <div className='flex items-center gap-3 rounded-xl border bg-card px-4 py-3'>
-                <Award className='size-6 text-brand-accent' />
+                <Award className='size-5 text-muted-foreground' />
                 <div>
                   <div className='text-xs text-muted-foreground'>{L('Performance Score', 'تقييم الأداء')}</div>
                   <div className='flex items-center gap-2'>
-                    <span className='font-mono text-xl font-semibold tabular-nums'>
+                    <span className='font-mono text-xl font-semibold text-foreground tabular-nums'>
                       {emp.performance_score !== null ? `${emp.performance_score}%` : '-'}
                     </span>
-                    <Badge variant='outline' className={ratingBadgeClass(emp.rating_grade)}>
-                      {emp.rating_grade}
-                    </Badge>
+                    <GradeTag grade={emp.rating_grade} />
                   </div>
                 </div>
               </div>
@@ -127,80 +134,93 @@ export function EmployeePerformancePage({ agentId }: { agentId: string }) {
             </div>
           </div>
 
-          <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-6'>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('Assigned Today', 'مكلفة اليوم')}</CardDescription>
-                <CardTitle className='text-2xl tabular-nums'>{emp.assigned_today}</CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                {L(`All-time: ${emp.assigned_total}`, `الإجمالي: ${emp.assigned_total}`)}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('Resolved Today', 'محلولة اليوم')}</CardDescription>
-                <CardTitle className='text-2xl tabular-nums text-emerald-600 dark:text-emerald-400'>
-                  {emp.resolved_today}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                <CheckCircle2 className='me-1 inline size-3.5 text-emerald-500' />
-                {L(`All-time: ${emp.resolved_total}`, `الإجمالي: ${emp.resolved_total}`)}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('Open Queue', 'تذاكر مفتوحة')}</CardDescription>
-                <CardTitle className='text-2xl tabular-nums'>{emp.open_unresolved}</CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                {L(`Load ${emp.current_load}/${emp.capacity} · ${emp.follow_up_count} FU`, `الحمل ${emp.current_load}/${emp.capacity}`)}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('FCR & Attempts', 'الحل من أول مرة')}</CardDescription>
-                <CardTitle className='text-2xl tabular-nums'>
-                  {emp.fcr_rate !== null ? formatPct(emp.fcr_rate) : '-'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                <PhoneCall className='me-1 inline size-3.5' />
-                {L('Avg attempts:', 'متوسط المحاولات:')}{' '}
-                {emp.avg_attempts_to_resolve !== null ? `${emp.avg_attempts_to_resolve}x` : '-'}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('Response Speed', 'سرعة الاستجابة')}</CardDescription>
-                <CardTitle className='text-2xl tabular-nums'>
-                  {formatResponseSpeed(emp.avg_response_seconds, locale)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                <Clock className='me-1 inline size-3.5' />
-                {L(`SLA met: ${formatPct(emp.sla_compliance_rate)}`, `الالتزام: ${formatPct(emp.sla_compliance_rate)}`)}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className='pb-2'>
-                <CardDescription>{L('Delay Rate', 'نسبة التأخير')}</CardDescription>
-                <CardTitle
-                  className={`text-2xl tabular-nums ${
-                    emp.overdue_tickets_count > 0 ? 'text-[#FF1744]' : 'text-foreground'
-                  }`}
-                >
-                  {formatPct(emp.delay_rate)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className='text-xs text-muted-foreground'>
-                {L(
-                  `${emp.overdue_open_count} overdue active`,
-                  `${emp.overdue_open_count} متأخرة نشطة`
-                )}
-              </CardContent>
-            </Card>
+          <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
+            <KpiCard
+              title={L('Assigned Today', 'مكلفة اليوم')}
+              icon={Activity}
+              value={emp.assigned_today}
+              pill={{
+                label: L('Today', 'اليوم'),
+                tone: 'blue',
+              }}
+            >
+              {L(`All-time: ${emp.assigned_total}`, `الإجمالي: ${emp.assigned_total}`)}
+            </KpiCard>
+
+            <KpiCard
+              title={L('Resolved Today', 'محلولة اليوم')}
+              icon={CheckCircle2}
+              value={emp.resolved_today}
+              pill={{
+                label: emp.resolved_today > 0 ? L('Completed', 'منجزة') : L('Today', 'اليوم'),
+                tone: 'green',
+              }}
+            >
+              {L(`All-time: ${emp.resolved_total}`, `الإجمالي: ${emp.resolved_total}`)}
+            </KpiCard>
+
+            <KpiCard
+              title={L('Open Queue', 'تذاكر مفتوحة')}
+              icon={Layers}
+              value={emp.open_unresolved}
+              pill={{
+                label: L(`${emp.current_load}/${emp.capacity} load`, `${emp.current_load}/${emp.capacity} السعة`),
+                tone: emp.open_unresolved > 0 ? 'blue' : 'green',
+              }}
+            >
+              {L(`${emp.follow_up_count} follow-up cases`, `${emp.follow_up_count} حالة متابعة`)}
+            </KpiCard>
+
+            <KpiCard
+              title={L('FCR & Attempts', 'الحل من أول مرة')}
+              icon={PhoneCall}
+              value={emp.fcr_rate !== null ? formatPct(emp.fcr_rate) : '-'}
+              pill={{
+                label:
+                  emp.fcr_rate === null
+                    ? L('Pending', 'قيد القياس')
+                    : emp.fcr_rate >= 0.75
+                      ? L('Strong', 'ممتاز')
+                      : L('In review', 'قيد المتابعة'),
+                tone: emp.fcr_rate !== null && emp.fcr_rate < 0.75 ? 'orange' : 'green',
+              }}
+            >
+              {L('Avg attempts:', 'متوسط المحاولات:')}{' '}
+              {emp.avg_attempts_to_resolve !== null ? `${emp.avg_attempts_to_resolve}x` : '-'}
+            </KpiCard>
+
+            <KpiCard
+              title={L('Response Speed', 'سرعة الاستجابة')}
+              icon={Clock}
+              value={formatResponseSpeed(emp.avg_response_seconds, locale)}
+              pill={{
+                label:
+                  emp.sla_compliance_rate >= 0.8
+                    ? L(`SLA ${formatPct(emp.sla_compliance_rate)}`, `التزام ${formatPct(emp.sla_compliance_rate)}`)
+                    : L(`SLA ${formatPct(emp.sla_compliance_rate)}`, `التزام ${formatPct(emp.sla_compliance_rate)}`),
+                tone: emp.sla_compliance_rate >= 0.8 ? 'green' : 'orange',
+              }}
+            >
+              {L(`SLA met: ${formatPct(emp.sla_compliance_rate)}`, `الالتزام: ${formatPct(emp.sla_compliance_rate)}`)}
+            </KpiCard>
+
+            <KpiCard
+              title={L('Delay Rate', 'نسبة التأخير')}
+              icon={AlertTriangle}
+              value={formatPct(emp.delay_rate)}
+              pill={{
+                label:
+                  emp.overdue_open_count > 0
+                    ? L(`${emp.overdue_open_count} overdue`, `${emp.overdue_open_count} متأخرة`)
+                    : L('On time', 'ملتزم'),
+                tone: emp.overdue_tickets_count > 0 ? 'red' : 'green',
+              }}
+            >
+              {L(
+                `${emp.overdue_open_count} overdue active`,
+                `${emp.overdue_open_count} متأخرة نشطة`
+              )}
+            </KpiCard>
           </div>
 
           <Card>

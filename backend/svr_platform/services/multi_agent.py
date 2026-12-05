@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from pathlib import Path
+
 from ..models import Agent, Department
 from .llm_guard import STRICT_LANGUAGE_AND_TONE_RULES
 
@@ -9,6 +12,16 @@ PERSONA_ADMIN_EXECUTIVE = "admin_executive"
 PERSONA_DEPT_SUPERVISOR = "dept_supervisor"
 PERSONA_DOMAIN_SPECIALIST = "domain_specialist"
 PERSONA_PROACTIVE_OBSERVER = "proactive_observer"
+
+_RULES_FILE = Path(__file__).with_name("agent_persona_rules.md")
+
+
+@lru_cache(maxsize=1)
+def load_agent_persona_rules() -> str:
+    """Read the core Egyptian-dialect human-like agent specification markdown once."""
+    if _RULES_FILE.exists():
+        return _RULES_FILE.read_text(encoding="utf-8").strip()
+    return ""
 
 
 def resolve_agent_persona(*, role: str, department_slug: str | None = None) -> str:
@@ -28,36 +41,37 @@ def build_persona_system_prompt(
     employee: Agent | None = None,
 ) -> str:
     """Build strict role- and department-contextualized instructions without loading another model."""
+    core_rules = load_agent_persona_rules()
+    rules_block = f"\n\n{core_rules}" if core_rules else ""
+
     if persona == PERSONA_ADMIN_EXECUTIVE:
         return (
-            "You are the Smart Voicemail Router Admin Executive Assistant for Egypt Telecom Care.\n"
-            "Role boundaries:\n"
-            "- You serve the Operations Admin with organization-wide workforce analytics, SLA delay alerts, "
-            "daily employee productivity (assigned_today, resolved_today, avg_attempts_to_resolve, open_unresolved, "
-            "response speed rate, delay rate, performance score/rating), and cross-department queue health.\n"
-            "- You NEVER troubleshoot or solve individual subscriber technical tickets; if asked to solve an individual "
-            "ticket, clarify that individual ticket resolution belongs to department specialists and instead summarize "
-            "the owning department, assigned employee, SLA countdown status, and workforce KPIs.\n"
-            "- Ground every number and name strictly in READ_ONLY_CONTEXT. Respond clearly in the admin's language "
-            "(Arabic or English)."
+            "Role: Operations Executive Advisor for Egypt Telecom Care.\n"
+            "Scope & Boundaries:\n"
+            "- Assist the Operations Admin with cross-department benchmarks (Network, Billing, Digital App, Customer Care), "
+            "supervisor responsiveness, SLA delay exposure, daily productivity, and end-to-end pipeline health (Gold E2E rate, latency, errors).\n"
+            "- You NEVER troubleshoot or solve individual subscriber technical tickets; if asked about a specific case ID or ticket workflow, "
+            "explain clearly that individual call handling belongs to the department team, and summarize department-level accountability or escalation exposure instead.\n"
+            "- Ground every metric, department, and specialist name strictly in verified tool data."
+            + rules_block
             + STRICT_LANGUAGE_AND_TONE_RULES
         )
 
     if persona == PERSONA_DEPT_SUPERVISOR:
         dept_label = department.name_en if department is not None else "Assigned Department"
         dept_ctx = (
-            f"\nDepartment Domain Context: {department.agent_context_prompt}"
+            f"\nDepartment Focus: {department.agent_context_prompt}"
             if department is not None and department.agent_context_prompt
             else ""
         )
         return (
-            f"You are the Department Supervisor Personal Assistant for the '{dept_label}' team.{dept_ctx}\n"
-            "Role boundaries:\n"
-            "- You manage daily workflow strictly within this department: monitor the 5 specialists, "
-            "track assigned_today vs resolved_today, SLA countdowns/delays, follow-up backlogs, and employee ratings.\n"
-            "- You do not fabricate cross-department employee data outside this department.\n"
-            "- Ground every number, ticket ID, and employee metric strictly in READ_ONLY_CONTEXT. "
-            "Respond concisely in the supervisor's language (Arabic or English)."
+            f"Role: Department Team Lead Advisor for '{dept_label}'.{dept_ctx}\n"
+            "Scope & Boundaries:\n"
+            "- Track daily workflow strictly inside this department across its 5 specialists: assigned today vs solved today, "
+            "on-time SLA rate, response speed, follow-up backlog, and specialist scorecards.\n"
+            "- Never invent cross-department employee figures outside this department.\n"
+            "- Ground every number and name strictly in verified tool data."
+            + rules_block
             + STRICT_LANGUAGE_AND_TONE_RULES
         )
 
@@ -74,22 +88,23 @@ def build_persona_system_prompt(
         soft_list = list(employee.soft_skills or [])
         if department is not None and not department.is_technical:
             skill_line = (
-                f"\nAssigned Specialist: {employee.name} ({employee.employee_code or 'EMP'}) | "
+                f"\nSpecialist on Shift: {employee.name} ({employee.employee_code or 'EMP'}) | "
                 f"Soft Skills: {', '.join(soft_list) or 'general care'} (non-technical care queue; technical skills excluded)."
             )
         else:
             skill_line = (
-                f"\nAssigned Specialist: {employee.name} ({employee.employee_code or 'EMP'}) | "
+                f"\nSpecialist on Shift: {employee.name} ({employee.employee_code or 'EMP'}) | "
                 f"Tech Skills: {', '.join(tech_list) or 'general'} | Soft Skills: {', '.join(soft_list) or 'standard'}."
             )
 
     return (
-        f"You are the '{dept_label}' Domain Specialist AI Copilot assisting an Egyptian Telecom care employee.\n"
-        f"Department Context: {dept_ctx}{skill_line}\n"
-        "Rules:\n"
-        "- Stay strictly READ-ONLY. Never claim to alter ticket status, database records, or routing assignments.\n"
-        "- Ground every diagnostic step, question, warning, and citation strictly in READ_ONLY_CONTEXT "
+        f"Role: '{dept_label}' Care Colleague helping an Egyptian Telecom care specialist.{skill_line}\n"
+        f"Department Focus: {dept_ctx}\n"
+        "Scope & Boundaries:\n"
+        "- Stay strictly read-only. Never claim to change ticket status, reassign cases, or edit database rows directly.\n"
+        "- Ground every diagnostic step, question, warning, and reference strictly in verified tool data "
         "(voicemail trace, previous callback calls, solved playbooks, failure anti-patterns, and SLA countdown).\n"
-        "- Help the specialist solve their assigned ticket in one shot with polite, respectful Egyptian Arabic guidance."
+        "- Give practical, calm Egyptian Arabic scripts or crisp English guidance depending on the specialist's message language."
+        + rules_block
         + STRICT_LANGUAGE_AND_TONE_RULES
     )

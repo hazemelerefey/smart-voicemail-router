@@ -21,7 +21,7 @@ function SignalBars({ status }: { status: WsStatus }) {
   const activeCount = status === 'connected' ? 3 : status === 'connecting' || status === 'reconnecting' ? 2 : 1
   const activeColor =
     status === 'connected'
-      ? 'fill-status-success'
+      ? 'fill-[#2979FF]'
       : status === 'connecting' || status === 'reconnecting'
         ? 'fill-status-warning'
         : 'fill-muted-foreground'
@@ -105,7 +105,7 @@ export function QueueStreamStatus() {
           <span
             className={cn(
               'font-medium',
-              wsStatus === 'connected' && 'text-status-success-fg',
+              wsStatus === 'connected' && 'text-[#2979FF]',
               (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-status-warning-fg',
               wsStatus === 'offline' && 'text-muted-foreground'
             )}
@@ -123,8 +123,11 @@ export function QueueStreamStatus() {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent align='end' className='w-80 max-w-[calc(100vw-2rem)] p-0 sm:w-96'>
-        <div className='flex items-center justify-between border-b px-4 py-3'>
+      <PopoverContent
+        align='end'
+        className='w-80 max-w-[calc(100vw-2rem)] p-0 sm:w-96 dark:border-white/15 dark:bg-[#000000]'
+      >
+        <div className='flex items-center justify-between border-b px-4 py-3 dark:border-white/10 dark:bg-[#000000]'>
           <div className='flex items-center gap-2'>
             <SignalBars status={wsStatus} />
             <span className='text-xs font-medium'>
@@ -141,7 +144,7 @@ export function QueueStreamStatus() {
               variant={wsStatus === 'connected' ? 'secondary' : 'outline'}
               className={cn(
                 'px-2 py-0.5 text-xs font-medium',
-                wsStatus === 'connected' && 'text-status-success-fg',
+                wsStatus === 'connected' && 'text-[#2979FF]',
                 (wsStatus === 'reconnecting' || wsStatus === 'connecting') && 'text-status-warning-fg',
                 wsStatus === 'offline' && 'text-muted-foreground'
               )}
@@ -197,7 +200,7 @@ export function QueueStreamStatus() {
           )}
         </div>
 
-        <div className='flex items-center justify-end gap-1.5 border-t px-4 py-2.5'>
+        <div className='flex items-center justify-end gap-1.5 border-t px-4 py-2.5 dark:border-white/10 dark:bg-[#000000]'>
           {wsFeed.length > 0 && (
             <Button
               type='button'

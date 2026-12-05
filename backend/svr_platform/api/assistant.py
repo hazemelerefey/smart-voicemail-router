@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, nullslast, select
+from fastapi.responses import StreamingResponse
+from sqlalchemy import delete, func, nullslast, select
 from sqlalchemy.orm import Session
 
 from ..auth import AuthContext, get_current_auth, get_db_from_app, require_roles, utcnow
@@ -437,6 +439,101 @@ def create_assistant_router() -> APIRouter:
             user_message=_serialize_message(user_msg),
             assistant_message=_serialize_message(assistant_msg),
         )
+
+    @router.post(
+        "/api/assistant/sessions/{session_id}/messages/stream",
+        dependencies=[Depends(_require_csrf)],
+        tags=["Assistant"],
+    )
+    async def stream_assistant_session_message(
+        session_id: str,
+        body: SendChatMessageRequest,
+        request: Request,
+        ctx: AuthContext = Depends(get_current_auth),
+        db: Session = Depends(get_db_from_app),
+    ) -> StreamingResponse:
+        session = db.get(AgentChatSession, session_id)
+        if session is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assistant session not found.")
+        _assert_session_access(db, ctx, session)
+
+        copilot: SpecialistCopilotService = request.app.state.copilot
+        solution_memory: SolutionMemoryService | None = getattr(request.app.state, "solution_memory", None)
+        queue_hub: QueueHub = request.app.state.queue_hub
+        db_manager = request.app.state.db_manager
+        viewer_agent_id = ctx.user.linked_agent_id if ctx.role == UserRole.AGENT else None
+        viewer_role = ctx.role.value
+        viewer_dept_id = ctx.user.department_id
+        org_id = ctx.organization_id
+
+        def _event_generator():
+            try:
+                with db_manager.session_factory() as stream_db:
+                    stream_session = stream_db.get(AgentChatSession, session_id)
+                    if stream_session is None:
+                        yield f"data: {json.dumps({'type': 'error', 'detail': 'Assistant session not found.'}, ensure_ascii=False)}\n\n"
+                        return
+                    for evt in copilot.stream_user_message(
+                        stream_db,
+                        session=stream_session,
+                        viewer_agent_id=viewer_agent_id,
+                        viewer_role=viewer_role,
+                        viewer_department_id=viewer_dept_id,
+                        content=body.content,
+                        images=body.images or None,
+                        solution_memory=solution_memory,
+                        on_update=lambda upd: queue_hub.broadcast_threadsafe(org_id, upd),
+                    ):
+                        if evt.get("type") == "done":
+                            sess_obj = evt["session"]
+                            stream_db.refresh(sess_obj)
+                            payload = {
+                                "type": "done",
+                                "session": _serialize_session(sess_obj).model_dump(mode="json"),
+                                "user_message": _serialize_message(evt["user_message"]).model_dump(mode="json"),
+                                "assistant_message": _serialize_message(evt["assistant_message"]).model_dump(mode="json"),
+                            }
+                        else:
+                            payload = evt
+                        yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            except ValueError as exc:
+                yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)}, ensure_ascii=False)}\n\n"
+            except Exception as exc:
+                logger.exception("Copilot stream error for session %s: %s", session_id, exc)
+                yield f"data: {json.dumps({'type': 'error', 'detail': 'Assistant processing failed.'}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            _event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    @router.delete(
+        "/api/assistant/sessions/{session_id}/messages",
+        dependencies=[Depends(_require_csrf)],
+        tags=["Assistant"],
+    )
+    async def reset_assistant_session_messages(
+        session_id: str,
+        ctx: AuthContext = Depends(get_current_auth),
+        db: Session = Depends(get_db_from_app),
+    ) -> dict[str, int]:
+        session = db.get(AgentChatSession, session_id)
+        if session is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assistant session not found.")
+        _assert_session_access(db, ctx, session)
+
+        deleted = db.execute(
+            delete(AgentChatMessage).where(AgentChatMessage.session_id == session.id)
+        ).rowcount or 0
+        session.unread_count = 0
+        session.last_message_at = None
+        db.commit()
+        return {"deleted": int(deleted)}
 
     @router.get(
         "/api/assistant/tickets/{ticket_id}/trace",

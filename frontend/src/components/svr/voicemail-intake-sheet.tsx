@@ -76,7 +76,7 @@ export function VoicemailIntakeSheet({
       setError(
         L(
           'Unsupported format. Please select a WAV, MP3, or M4A voicemail.',
-          'صيغة غير مدعومة. يرجى اختيار ملف صوتي WAV أو MP3 أو M4A.'
+          'الصيغة دي مش مدعومة. اختار ملف صوت WAV أو MP3 أو M4A.'
         )
       )
       return

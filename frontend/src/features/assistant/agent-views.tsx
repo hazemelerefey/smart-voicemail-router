@@ -26,6 +26,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SVR_TAG_BASE } from '@/components/svr/status-badges'
 import { api } from '@/lib/api'
 import { labelForCategory, labelForStatus, type Locale } from '@/lib/i18n'
 import { formatUtcTimestamp } from '@/lib/taxonomy'
@@ -312,16 +313,13 @@ export function SkillsView({ locale }: { locale: Locale }) {
               >
                 <div className='space-y-2'>
                   <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <Badge
-                      variant={isSolved ? 'default' : 'secondary'}
-                      className={
-                        isSolved
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-600'
-                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      }
+                    <span
+                      className={`${SVR_TAG_BASE} ${
+                        isSolved ? 'bg-[#00C853]' : 'bg-[#EF6C00]'
+                      }`}
                     >
                       {isSolved ? L('Solved Playbook', 'حل ناجح') : L('Failure Anti-Pattern', 'درس لتجنب الفشل')}
-                    </Badge>
+                    </span>
                     <span className='text-xs text-muted-foreground'>
                       {labelForCategory(item.complaint_category, locale)} · {item.support_count}x
                     </span>
@@ -338,7 +336,7 @@ export function SkillsView({ locale }: { locale: Locale }) {
                     <div className='space-y-1 rounded-lg bg-muted/40 p-2.5 text-xs'>
                       {item.resolution_steps.slice(0, 3).map((st, idx) => (
                         <div key={idx} className='flex items-start gap-2'>
-                          <span className='font-semibold text-emerald-600 dark:text-emerald-400'>{idx + 1}.</span>
+                          <span className='font-semibold text-foreground'>{idx + 1}.</span>
                           <span dir='auto'>{st}</span>
                         </div>
                       ))}
@@ -431,7 +429,7 @@ export function ToolsView({ locale, isSupervisor }: { locale: Locale; isSupervis
           </p>
         </div>
         <Badge variant='secondary' className='gap-1.5 px-2.5 py-1 text-xs'>
-          <Lock className='size-3.5 text-emerald-500' />
+          <Lock className='size-3.5 text-muted-foreground' />
           {L('Read-Only Sandbox', 'صلاحية قراءة فقط')}
         </Badge>
       </div>
@@ -443,7 +441,7 @@ export function ToolsView({ locale, isSupervisor }: { locale: Locale; isSupervis
             <div key={t.name} className='space-y-2 rounded-xl border border-border/70 bg-card/60 p-4'>
               <div className='flex items-center justify-between gap-2'>
                 <span className='flex items-center gap-2 text-xs font-medium'>
-                  <Icon className='size-4 text-brand-accent' />
+                  <Icon className='size-4 text-muted-foreground' />
                   {t.name}
                 </span>
                 <Badge variant='outline' className='text-xs'>
@@ -458,7 +456,7 @@ export function ToolsView({ locale, isSupervisor }: { locale: Locale; isSupervis
 
       <div className='space-y-2 rounded-xl border border-border bg-surface-1 p-4'>
         <div className='flex items-center gap-2 text-sm font-medium'>
-          <Cpu className='size-4 text-brand-accent' />
+          <Cpu className='size-4 text-muted-foreground' />
           <span>{L('Private On-Premises Processing', 'معالجة محلية آمنة داخل الشبكة')}</span>
         </div>
         <p className='max-w-prose text-xs leading-relaxed text-muted-foreground'>
@@ -524,21 +522,21 @@ export function MemoryView({
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
         <div className='rounded-xl border border-border/70 bg-card/70 p-4 space-y-1'>
           <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <Sparkles className='size-3.5 text-emerald-500' />
+            <Sparkles className='size-3.5 text-muted-foreground' />
             <span>{L('Solved Playbooks', 'حلول ناجحة محفوظة')}</span>
           </div>
           <div className='text-2xl font-semibold tabular-nums'>{playbooksCount}</div>
         </div>
         <div className='rounded-xl border border-border/70 bg-card/70 p-4 space-y-1'>
           <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <AlertTriangle className='size-3.5 text-amber-500' />
+            <AlertTriangle className='size-3.5 text-muted-foreground' />
             <span>{L('Failure Anti-Patterns', 'أنماط فشل متجنبة')}</span>
           </div>
           <div className='text-2xl font-semibold tabular-nums'>{antipatternsCount}</div>
         </div>
         <div className='rounded-xl border border-border bg-surface-1 p-4 space-y-1'>
           <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <Layers className='size-3.5 text-brand-accent' />
+            <Layers className='size-3.5 text-muted-foreground' />
             <span>{L('Learned Solution Base', 'قاعدة الحلول المحفوظة')}</span>
           </div>
           <div className='pt-1 text-sm font-semibold'>{L('Active Local Archive', 'أرشيف الحلول النشط')}</div>
@@ -598,7 +596,7 @@ export function MemoryView({
         ) : null
       ) : (
         <div className='rounded-xl border border-border/70 bg-card/50 p-4 flex items-start gap-3 text-xs text-muted-foreground'>
-          <ShieldCheck className='mt-0.5 size-4 shrink-0 text-emerald-500' />
+          <ShieldCheck className='mt-0.5 size-4 shrink-0 text-muted-foreground' />
           <p className='max-w-prose leading-relaxed'>
             {L(
               'Specialist view displays shared solution playbooks and anti-patterns relevant to callbacks. System-wide classification memory calibration metrics are restricted to Supervisors & Admins.',
@@ -710,10 +708,10 @@ export function LibraryView({ locale }: { locale: Locale }) {
                     {L('Attempt', 'محاولة')} #{rep.attempt_number}
                   </span>
                   {rep.learned_memory_id && (
-                    <Badge variant='secondary' className='gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'>
-                      <BookOpen className='size-3' />
+                    <span className={`${SVR_TAG_BASE} bg-[#00C853]`}>
+                      <BookOpen className='size-3 shrink-0' />
                       {L('Skill Learned', 'تم التعلم')}
-                    </Badge>
+                    </span>
                   )}
                 </div>
                 <span className='font-mono text-xs tabular-nums text-muted-foreground'>

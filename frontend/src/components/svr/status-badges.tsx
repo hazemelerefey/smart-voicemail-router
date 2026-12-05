@@ -125,10 +125,43 @@ export function BucketText({
   )
 }
 
+export function gradeTagBg(grade: string): string {
+  switch (grade) {
+    case 'A+':
+    case 'A':
+      return 'bg-[#00C853]'
+    case 'B':
+      return 'bg-[#2979FF]'
+    case 'C':
+      return 'bg-[#EF6C00]'
+    case 'D':
+      return 'bg-[#FF1744]'
+    default:
+      return 'bg-[#616161]'
+  }
+}
+
+export function GradeTag({
+  grade,
+  score,
+  className,
+}: {
+  grade: string
+  score?: number | null
+  className?: string
+}) {
+  return (
+    <span className={`${SVR_TAG_BASE} ${gradeTagBg(grade)} font-mono tabular-nums ${className ?? ''}`}>
+      {grade}
+      {score !== null && score !== undefined ? ` · ${score}%` : ''}
+    </span>
+  )
+}
+
 export function scoreSquareClass(bucket: string | null | undefined): string {
   if (bucket === 'urgent') return 'bg-destructive text-white'
   if (bucket === 'high') {
-    return 'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/30 dark:border-amber-500/35'
+    return 'bg-[#EF6C00] text-white'
   }
   if (bucket === 'normal') return 'bg-secondary text-foreground border border-border'
   return 'bg-muted text-muted-foreground border border-border'

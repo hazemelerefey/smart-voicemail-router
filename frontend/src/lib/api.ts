@@ -7,6 +7,7 @@ import type {
   AgentCreateRequest,
   AgentMemoryStatsResponse,
   AgentResponse,
+  AgentStreamEvent,
   AgentUpdateRequest,
   AssistantNotificationItem,
   AssistantNotificationListResponse,
@@ -476,6 +477,71 @@ export const api = {
     return request<SendChatMessageResponse>(
       `/api/assistant/sessions/${encodeURIComponent(sessionId)}/messages`,
       { method: "POST", body: images && images.length > 0 ? { content, images } : { content } }
+    );
+  },
+
+  async streamAssistantMessage(
+    sessionId: string,
+    content: string,
+    onEvent: (event: AgentStreamEvent) => void,
+    images?: string[]
+  ): Promise<void> {
+    const csrf = getCsrfToken();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (csrf) {
+      headers["X-CSRF-Token"] = csrf;
+    }
+    const resp = await fetch(
+      apiUrl(`/api/assistant/sessions/${encodeURIComponent(sessionId)}/messages/stream`),
+      {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify(images && images.length > 0 ? { content, images } : { content }),
+      }
+    );
+    if (!resp.ok || !resp.body) {
+      let detail = `Request failed (${resp.status})`;
+      try {
+        const errJson = (await resp.json()) as { detail?: string };
+        if (errJson.detail) detail = errJson.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new ApiError(resp.status, detail);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx = buffer.indexOf("\n\n");
+      while (idx !== -1) {
+        const rawBlock = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const lines = rawBlock.split("\n");
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const payload = trimmed.slice(5).trim();
+          if (!payload) continue;
+          const parsed = JSON.parse(payload) as AgentStreamEvent;
+          onEvent(parsed);
+        }
+        idx = buffer.indexOf("\n\n");
+      }
+    }
+  },
+
+  resetAssistantSession(sessionId: string): Promise<{ deleted: number }> {
+    return request<{ deleted: number }>(
+      `/api/assistant/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { method: "DELETE" }
     );
   },
 

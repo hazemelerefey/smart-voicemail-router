@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
+  Award,
   Building2,
   CheckCircle2,
   Clock,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
-  Users,
 } from 'lucide-react'
 import { useSvr } from '@/context/svr-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -25,25 +26,16 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Main } from '@/components/layout/main'
+import { KpiCard } from '@/components/svr/kpi-card'
+import { GradeTag, gradeTagBg, SVR_TAG_BASE } from '@/components/svr/status-badges'
+import { OperatorProfileAvatar } from '@/components/svr/svr-avatars'
 import { api, ApiError } from '@/lib/api'
 import { formatPct } from '@/lib/taxonomy'
 import type { Locale } from '@/lib/i18n'
 import type { DepartmentSummary } from '@/lib/types'
 
 export function ratingBadgeClass(grade: string): string {
-  switch (grade) {
-    case 'A+':
-    case 'A':
-      return 'border-status-success/35 bg-status-success-bg text-status-success-fg'
-    case 'B':
-      return 'border-status-info/35 bg-status-info-bg text-status-info-fg'
-    case 'C':
-      return 'border-status-warning/35 bg-status-warning-bg text-status-warning-fg'
-    case 'D':
-      return 'border-status-urgent/35 bg-status-urgent-bg text-status-urgent-fg'
-    default:
-      return 'border-border bg-muted text-muted-foreground'
-  }
+  return `${SVR_TAG_BASE} ${gradeTagBg(grade)}`
 }
 
 export function formatResponseSpeed(seconds: number | null | undefined, locale: string): string {
@@ -83,22 +75,19 @@ export function DepartmentDetailContent({
             </Button>
           )}
           <div className='flex flex-wrap items-center gap-2.5'>
-            <Building2 className='size-6 text-brand-accent' />
+            <Building2 className='size-5 text-muted-foreground' />
             <h1 className='text-2xl font-semibold tracking-tight'>
               {locale === 'ar' ? department.name_ar : department.name_en}
             </h1>
-            <Badge
-              variant='outline'
-              className={
-                department.is_technical
-                  ? 'border-status-info/40 bg-status-info-bg text-status-info-fg'
-                  : 'border-status-warning/40 bg-status-warning-bg text-status-warning-fg'
-              }
+            <span
+              className={`${SVR_TAG_BASE} ${
+                department.is_technical ? 'bg-[#0288D1]' : 'bg-[#00BFA5]'
+              }`}
             >
               {department.is_technical
                 ? L('Technical + Customer Care', 'مهارات تقنية + تواصل')
                 : L('Customer Care Only', 'رعاية العملاء والتواصل فقط')}
-            </Badge>
+            </span>
           </div>
           <p className='max-w-2xl text-sm text-muted-foreground'>{department.description}</p>
         </div>
@@ -111,75 +100,72 @@ export function DepartmentDetailContent({
       </div>
 
       <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-5'>
-        <Card>
-          <CardHeader className='pb-2'>
-            <CardDescription>{L('Assigned Today', 'المكلفة اليوم')}</CardDescription>
-            <CardTitle className='text-2xl tabular-nums'>{department.assigned_today}</CardTitle>
-          </CardHeader>
-          <CardContent className='text-xs text-muted-foreground'>
-            {L(`Total history: ${department.total_tickets}`, `الإجمالي: ${department.total_tickets}`)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className='pb-2'>
-            <CardDescription>{L('Resolved Today', 'المحلولة اليوم')}</CardDescription>
-            <CardTitle className='text-2xl tabular-nums text-status-success-fg'>
-              {department.resolved_today}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className='text-xs text-muted-foreground'>
-            <CheckCircle2 className='me-1 inline size-3.5 text-status-success' />
-            {L(`Open active: ${department.open_tickets}`, `مفتوحة حاليا: ${department.open_tickets}`)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className='pb-2'>
-            <CardDescription>{L('Overdue Cases', 'حالات متأخرة')}</CardDescription>
-            <CardTitle
-              className={`text-2xl tabular-nums ${
-                department.overdue_count > 0 ? 'text-status-urgent-fg' : 'text-foreground'
-              }`}
-            >
-              {department.overdue_count}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className='text-xs text-muted-foreground'>
-            <AlertTriangle className='me-1 inline size-3.5 text-status-warning' />
-            {L(`Delay rate: ${formatPct(department.delay_rate)}`, `نسبة التأخير: ${formatPct(department.delay_rate)}`)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className='pb-2'>
-            <CardDescription>{L('On-Time Rate', 'الالتزام بالمهلة')}</CardDescription>
-            <CardTitle className='text-2xl tabular-nums'>
-              {formatPct(department.sla_compliance_rate)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className='text-xs text-muted-foreground'>
-            <Clock className='me-1 inline size-3.5' />
-            {L('Avg response:', 'متوسط الاستجابة:')}{' '}
-            {formatResponseSpeed(department.avg_response_seconds, locale)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className='pb-2'>
-            <CardDescription>{L('Team Score', 'متوسط تقييم الفريق')}</CardDescription>
-            <CardTitle className='text-2xl tabular-nums'>
-              {department.performance_score !== undefined
-                ? `${department.performance_score}%`
-                : department.avg_performance_score !== null
-                  ? `${Math.round(department.avg_performance_score)}%`
-                  : '-'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className='text-xs text-muted-foreground'>
-            <Users className='me-1 inline size-3.5' />
-            {L(
-              `${department.active_employee_count}/${department.employee_count} active specialists`,
-              `${department.active_employee_count}/${department.employee_count} موظف نشط`
-            )}
-          </CardContent>
-        </Card>
+        <KpiCard
+          title={L('Assigned Today', 'المكلفة اليوم')}
+          icon={Activity}
+          value={department.assigned_today}
+          pill={{
+            label: L('Today queue', 'حالات اليوم'),
+            tone: 'blue',
+          }}
+        >
+          {L(`Total history: ${department.total_tickets}`, `الإجمالي: ${department.total_tickets}`)}
+        </KpiCard>
+
+        <KpiCard
+          title={L('Resolved Today', 'المحلولة اليوم')}
+          icon={CheckCircle2}
+          value={department.resolved_today}
+          pill={{
+            label: department.resolved_today > 0 ? L('Completed', 'منجزة') : L('Today', 'اليوم'),
+            tone: 'green',
+          }}
+        >
+          {L(`Open active: ${department.open_tickets}`, `مفتوحة حاليا: ${department.open_tickets}`)}
+        </KpiCard>
+
+        <KpiCard
+          title={L('Overdue Cases', 'حالات متأخرة')}
+          icon={AlertTriangle}
+          value={department.overdue_count}
+          pill={{
+            label: department.overdue_count > 0 ? L('Needs action', 'تحتاج متابعة') : L('On time', 'ملتزم'),
+            tone: department.overdue_count > 0 ? 'red' : 'green',
+          }}
+        >
+          {L(`Delay rate: ${formatPct(department.delay_rate)}`, `نسبة التأخير: ${formatPct(department.delay_rate)}`)}
+        </KpiCard>
+
+        <KpiCard
+          title={L('On-Time Rate', 'الالتزام بالمهلة')}
+          icon={Clock}
+          value={formatPct(department.sla_compliance_rate)}
+          pill={{
+            label: department.sla_compliance_rate >= 0.8 ? L('Healthy', 'ممتاز') : L('Needs focus', 'يحتاج متابعة'),
+            tone: department.sla_compliance_rate >= 0.8 ? 'green' : 'orange',
+          }}
+        >
+          {L('Avg response:', 'متوسط الاستجابة:')}{' '}
+          {formatResponseSpeed(department.avg_response_seconds, locale)}
+        </KpiCard>
+
+        <KpiCard
+          title={L('Team Score', 'متوسط تقييم الفريق')}
+          icon={Award}
+          value={
+            department.performance_score !== undefined
+              ? `${department.performance_score}%`
+              : department.avg_performance_score !== null
+                ? `${Math.round(department.avg_performance_score)}%`
+                : '-'
+          }
+          pill={{
+            label: L(`${department.active_employee_count}/${department.employee_count} active`, `${department.active_employee_count}/${department.employee_count} نشط`),
+            tone: 'blue',
+          }}
+        >
+          {L('Live department team score', 'متوسط تقييم الفريق المباشر')}
+        </KpiCard>
       </div>
 
       <Card>
@@ -187,7 +173,7 @@ export function DepartmentDetailContent({
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div>
               <CardTitle className='flex items-center gap-2 text-base'>
-                <TrendingUp className='size-4 text-brand-accent' />
+                <TrendingUp className='size-4 text-muted-foreground' />
                 {L('Specialist Team Scorecards & Ratings', 'لوحة أداء وتقييم الموظفين')}
               </CardTitle>
               <CardDescription>
@@ -197,10 +183,10 @@ export function DepartmentDetailContent({
                 )}
               </CardDescription>
             </div>
-            <Badge variant='outline' className='gap-1 text-xs'>
-              <ShieldCheck className='size-3.5 text-status-success' />
+            <span className={`${SVR_TAG_BASE} bg-[#616161]`}>
+              <ShieldCheck className='size-3 shrink-0' />
               {L('Assigned by Skill', 'توزيع حسب المهارات')}
-            </Badge>
+            </span>
           </div>
         </CardHeader>
         <CardContent className='overflow-x-auto'>
@@ -223,20 +209,23 @@ export function DepartmentDetailContent({
               {department.employees.map((emp) => (
                 <TableRow key={emp.agent_id}>
                   <TableCell>
-                    <div className='space-y-0.5'>
-                      <div className='flex items-center gap-2'>
-                        <span className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium'>
-                          {emp.employee_code || 'EMP'}
-                        </span>
-                        <Link
-                          to='/employees/$id'
-                          params={{ id: emp.agent_id }}
-                          className='font-medium hover:underline'
-                        >
-                          {emp.name}
-                        </Link>
+                    <div className='flex items-center gap-2.5'>
+                      <OperatorProfileAvatar name={emp.name} role='agent' size={30} />
+                      <div className='space-y-0.5'>
+                        <div className='flex items-center gap-2'>
+                          <span className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-foreground'>
+                            {emp.employee_code || 'EMP'}
+                          </span>
+                          <Link
+                            to='/employees/$id'
+                            params={{ id: emp.agent_id }}
+                            className='font-medium text-foreground hover:underline'
+                          >
+                            {emp.name}
+                          </Link>
+                        </div>
+                        <p className='text-xs text-muted-foreground'>{emp.job_title}</p>
                       </div>
-                      <p className='text-xs text-muted-foreground'>{emp.job_title}</p>
                     </div>
                   </TableCell>
                   <TableCell>
@@ -254,43 +243,38 @@ export function DepartmentDetailContent({
                         <Badge
                           key={sk}
                           variant='outline'
-                          className='border-border text-xs text-foreground/85'
+                          className='border-border text-xs text-muted-foreground'
                         >
                           {sk.replace(/_/g, ' ')}
                         </Badge>
                       ))}
                     </div>
                   </TableCell>
-                  <TableCell className='text-end font-mono text-sm tabular-nums'>
+                  <TableCell className='text-end font-mono text-sm text-foreground tabular-nums'>
                     {emp.assigned_today}
                   </TableCell>
-                  <TableCell className='text-end font-mono text-sm tabular-nums text-status-success-fg'>
+                  <TableCell className='text-end font-mono text-sm text-foreground tabular-nums'>
                     {emp.resolved_today}
                   </TableCell>
-                  <TableCell className='text-end font-mono text-sm tabular-nums'>
+                  <TableCell className='text-end font-mono text-sm text-foreground tabular-nums'>
                     {emp.open_unresolved}
                     {emp.follow_up_count > 0 && (
-                      <span className='ms-1 text-xs text-status-warning-fg'>
+                      <span className='ms-1 text-xs text-muted-foreground'>
                         ({emp.follow_up_count})
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className='text-end font-mono text-xs tabular-nums'>
+                  <TableCell className='text-end font-mono text-xs text-foreground tabular-nums'>
                     {emp.avg_attempts_to_resolve !== null ? `${emp.avg_attempts_to_resolve}x` : '-'}
                   </TableCell>
-                  <TableCell className='text-end font-mono text-xs tabular-nums'>
+                  <TableCell className='text-end font-mono text-xs text-foreground tabular-nums'>
                     {formatResponseSpeed(emp.avg_response_seconds, locale)}
                   </TableCell>
-                  <TableCell className='text-end font-mono text-xs tabular-nums'>
-                    <span className={emp.overdue_open_count > 0 ? 'font-semibold text-status-urgent-fg' : ''}>
-                      {formatPct(emp.delay_rate)}
-                    </span>
+                  <TableCell className='text-end font-mono text-xs text-foreground tabular-nums'>
+                    {formatPct(emp.delay_rate)}
                   </TableCell>
                   <TableCell className='text-end'>
-                    <Badge variant='outline' className={`font-mono ${ratingBadgeClass(emp.rating_grade)}`}>
-                      {emp.rating_grade}
-                      {emp.performance_score !== null ? ` · ${emp.performance_score}` : ''}
-                    </Badge>
+                    <GradeTag grade={emp.rating_grade} score={emp.performance_score} />
                   </TableCell>
                   <TableCell className='text-end'>
                     <Button variant='outline' size='sm' asChild>

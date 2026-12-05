@@ -705,6 +705,42 @@ export interface CopilotBrief {
   };
 }
 
+export interface AgentTraceStep {
+  id: string;
+  kind: "thinking" | "tool" | "artifact" | string;
+  title: string;
+  detail?: string;
+  status: "running" | "done" | string;
+  duration_ms: number;
+}
+
+export interface AgentTracePayload {
+  total_ms: number;
+  thinking_ms?: number;
+  steps: AgentTraceStep[];
+}
+
+export interface AgentArtifactFile {
+  id: string;
+  filename: string;
+  mime_type: string;
+  title: string;
+  size_bytes: number;
+  content: string;
+}
+
+export interface AgentStreamEvent {
+  type: "user_message" | "step_start" | "step_done" | "artifact" | "token" | "done" | "error";
+  message?: AgentChatMessage;
+  step?: AgentTraceStep;
+  artifact?: AgentArtifactFile;
+  delta?: string;
+  session?: AgentChatSession;
+  user_message?: AgentChatMessage;
+  assistant_message?: AgentChatMessage;
+  detail?: string;
+}
+
 export interface AgentChatMessage {
   id: string;
   session_id: string;

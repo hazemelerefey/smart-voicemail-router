@@ -634,7 +634,7 @@ export function TicketDetailPage({
             <AlertDialogDescription>
               {L(
                 'Case priority and specialist assignment will update automatically based on your changes.',
-                'سيتم تحديث أولوية الحالة والموظف المقترح تلقائيا بناء على التعديلات.'
+                'أولوية الحالة والموظف المناسب هيتحدثوا تلقائي حسب التعديلات دي.'
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

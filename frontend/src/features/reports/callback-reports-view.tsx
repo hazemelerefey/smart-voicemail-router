@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Main } from '@/components/layout/main'
-import { BucketText, PriorityScoreAvatar, TicketStatusText } from '@/components/svr/status-badges'
+import { BucketText, PriorityScoreAvatar, SVR_TAG_BASE, TicketStatusText } from '@/components/svr/status-badges'
 import { VoicemailAudioPlayer } from '@/components/svr/voicemail-audio-player'
 import { api, apiUrl, ApiError } from '@/lib/api'
 import { labelForCategory } from '@/lib/i18n'
@@ -92,9 +92,9 @@ export function CallbackReportsView({ mode }: { mode: 'resolved' | 'follow_up' }
       <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-2.5'>
           {mode === 'resolved' ? (
-            <CheckCircle2 className='size-6 text-status-success' />
+            <CheckCircle2 className='size-6 text-muted-foreground' />
           ) : (
-            <Clock className='size-6 text-status-warning' />
+            <Clock className='size-6 text-muted-foreground' />
           )}
           <div>
             <h1 className='text-2xl font-semibold tracking-tight'>
@@ -197,13 +197,15 @@ export function CallbackReportsView({ mode }: { mode: 'resolved' | 'follow_up' }
                 </p>
 
                 {item.resolution_summary && mode === 'resolved' && (
-                  <p className='line-clamp-2 rounded-lg bg-status-success-bg p-2.5 text-xs text-status-success-fg' dir='auto'>
-                    <strong>{L('Resolution:', 'الحل:')}</strong> {item.resolution_summary}
+                  <p className='line-clamp-2 rounded-lg border border-border bg-surface-1 p-2.5 text-xs text-foreground' dir='auto'>
+                    <span className={`${SVR_TAG_BASE} me-1.5 bg-[#00C853]`}>{L('Resolution', 'الحل')}</span>
+                    {item.resolution_summary}
                   </p>
                 )}
                 {item.next_action && mode === 'follow_up' && (
-                  <p className='line-clamp-2 rounded-lg bg-status-warning-bg p-2.5 text-xs text-status-warning-fg' dir='auto'>
-                    <strong>{L('Next step:', 'الخطوة القادمة:')}</strong> {item.next_action}
+                  <p className='line-clamp-2 rounded-lg border border-border bg-surface-1 p-2.5 text-xs text-foreground' dir='auto'>
+                    <span className={`${SVR_TAG_BASE} me-1.5 bg-[#EF6C00]`}>{L('Next step', 'الخطوة القادمة')}</span>
+                    {item.next_action}
                   </p>
                 )}
               </div>

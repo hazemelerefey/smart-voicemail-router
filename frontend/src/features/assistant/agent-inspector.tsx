@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
   Bell,
-  Bot,
   Building2,
   CheckCheck,
   ExternalLink,
@@ -14,6 +13,8 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { TicketStatusText } from '@/components/svr/status-badges'
+import { AgentPersonaAvatar } from '@/components/svr/svr-avatars'
 import { labelForCategory, labelForStatus, type Locale } from '@/lib/i18n'
 import { formatUtcTimestamp } from '@/lib/taxonomy'
 import type {
@@ -24,6 +25,7 @@ import type {
 
 interface AgentInspectorProps {
   locale: Locale
+  userRole?: string | null
   activeSession: AgentChatSession | null
   trace: TicketE2ETrace | null
   notifications: AssistantNotificationItem[]
@@ -63,6 +65,7 @@ function getLocationInfo(n: AssistantNotificationItem, isAr: boolean): {
 
 export function AgentInspector({
   locale,
+  userRole,
   activeSession,
   trace,
   notifications,
@@ -74,17 +77,17 @@ export function AgentInspector({
   const L = (en: string, ar: string) => (isAr ? ar : en)
 
   return (
-    <aside className='flex h-full w-[320px] shrink-0 flex-col border-s border-border bg-sidebar'>
+    <aside className='absolute inset-y-0 end-0 z-20 flex h-full w-[300px] shrink-0 flex-col border-s border-border bg-sidebar shadow-xl 2xl:static 2xl:z-auto 2xl:shadow-none'>
       <div className='flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-4'>
         <div className='flex items-center gap-2 text-xs font-medium'>
           {trace ? (
             <>
-              <GitBranch className='size-4 text-brand-accent' />
+              <GitBranch className='size-4 text-muted-foreground' />
               <span>{L('Case Timeline', 'مسار الحالة')}</span>
             </>
           ) : (
             <>
-              <Bell className='size-4 text-brand-accent' />
+              <Bell className='size-4 text-muted-foreground' />
               <span>{L('Recent Notifications', 'أحدث الإشعارات')}</span>
             </>
           )}
@@ -106,12 +109,10 @@ export function AgentInspector({
           <>
             <div className='space-y-2 rounded-xl border border-border bg-card p-3'>
               <div className='flex flex-wrap items-center justify-between gap-1.5'>
-                <span className='font-mono text-xs font-medium'>
+                <span className='font-mono text-xs font-medium text-foreground'>
                   #{trace.ticket_id.slice(0, 4).toUpperCase()}
                 </span>
-                <Badge variant='secondary' className='text-xs'>
-                  {labelForStatus(trace.status, locale)}
-                </Badge>
+                <TicketStatusText status={trace.status} locale={locale} />
               </div>
               <div className='flex flex-wrap gap-1.5 text-xs text-muted-foreground'>
                 <span>{labelForCategory(trace.complaint_category, locale)}</span>
@@ -126,10 +127,10 @@ export function AgentInspector({
               <Link
                 to='/tickets/$id'
                 params={{ id: trace.ticket_id }}
-                className='inline-flex items-center gap-1 pt-1 text-xs font-medium text-brand-accent hover:underline'
+                className='inline-flex items-center gap-1 pt-1 text-xs font-medium text-foreground hover:underline'
               >
                 {L('Open case page', 'فتح صفحة الحالة')}
-                <ExternalLink className='size-3.5' />
+                <ExternalLink className='size-3.5 text-muted-foreground' />
               </Link>
             </div>
 
@@ -140,7 +141,7 @@ export function AgentInspector({
               <div className='space-y-3 border-s border-border ps-3'>
                 {trace.timeline.map((step, i) => (
                   <div key={i} className='relative space-y-0.5'>
-                    <span className='absolute -start-[17px] top-1 size-2 rounded-full bg-brand-accent' />
+                    <span className='absolute -start-[17px] top-1 size-2 rounded-full bg-foreground/65' />
                     <div className='font-medium text-foreground'>{step.stage}</div>
                     <p className='text-xs leading-relaxed text-muted-foreground' dir='auto'>
                       {step.detail}
@@ -230,16 +231,15 @@ export function AgentInspector({
                         dir='auto'
                       >
                         {isFromAgent ? (
-                          <Bot
-                            className='mt-0.5 size-3.5 shrink-0 text-brand-accent'
-                            aria-label={L('From AI Agent', 'من المساعد الذكي')}
-                          />
+                          <span className='mt-0.5 inline-flex shrink-0'>
+                            <AgentPersonaAvatar role={userRole} size={18} className='rounded-md' />
+                          </span>
                         ) : (
                           <Bell className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />
                         )}
                         <span className='leading-snug'>{n.title}</span>
                       </button>
-                      {!n.is_read && <span className='mt-1.5 size-2 shrink-0 rounded-full bg-brand-accent' />}
+                      {!n.is_read && <span className='mt-1.5 size-2 shrink-0 rounded-full bg-[#2979FF]' />}
                     </div>
                     <p className='line-clamp-3 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap' dir='auto'>
                       {n.body}

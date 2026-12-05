@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
 import {
   ArrowUp,
+  BarChart3,
   Bell,
-  Bot,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -11,19 +11,21 @@ import {
   Copy,
   FileText,
   GitBranch,
-  ImagePlus,
+  ListChecks,
   Loader2,
   MoreHorizontal,
   PanelLeftOpen,
   PanelRight,
   Plus,
+  Puzzle,
   RefreshCw,
+  RotateCcw,
   Sparkles,
+  Wand2,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSvr } from '@/context/svr-provider'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -33,15 +35,22 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { AgentArtifactCards, AgentTracePanel } from '@/components/svr/agent-trace-panel'
 import { ChatMarkdown } from '@/components/svr/chat-markdown'
 import { CopilotBriefCard } from '@/components/svr/copilot-brief-card'
+import { SVR_TAG_BASE } from '@/components/svr/status-badges'
+import { AgentPersonaAvatar } from '@/components/svr/svr-avatars'
 import { api } from '@/lib/api'
 import { formatUtcTimestamp } from '@/lib/taxonomy'
 import type {
+  AgentArtifactFile,
   AgentChatMessage,
   AgentChatSession,
+  AgentTracePayload,
+  AgentTraceStep,
   AssistantNotificationItem,
   CopilotBrief,
+  SolutionMemoryItem,
   TicketE2ETrace,
 } from '@/lib/types'
 import type { AssistantView } from '@/routes/_authenticated/assistant'
@@ -84,12 +93,45 @@ export function AssistantWorkspacePage() {
   const [busyAction, setBusyAction] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [quickOpen, setQuickOpen] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [playbooksPopoverOpen, setPlaybooksPopoverOpen] = useState(false)
+  const [livePlaybooks, setLivePlaybooks] = useState<SolutionMemoryItem[]>([])
+  const [playbooksLoading, setPlaybooksLoading] = useState(false)
   const [draft, setDraft] = useState('')
   const [attachedImages, setAttachedImages] = useState<Array<{ name: string; base64: string; preview: string }>>([])
+
+  const [streamingSteps, setStreamingSteps] = useState<AgentTraceStep[]>([])
+  const [streamingArtifacts, setStreamingArtifacts] = useState<AgentArtifactFile[]>([])
+  const [streamingText, setStreamingText] = useState('')
+  const [streamElapsedMs, setStreamElapsedMs] = useState(0)
 
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (!sending) return
+    const startedAt = Date.now()
+    setStreamElapsedMs(100)
+    const id = window.setInterval(() => {
+      setStreamElapsedMs(Date.now() - startedAt)
+    }, 100)
+    return () => window.clearInterval(id)
+  }, [sending])
+
+  const openPlaybooksPopover = async (open: boolean) => {
+    setPlaybooksPopoverOpen(open)
+    if (!open) return
+    setPlaybooksLoading(true)
+    try {
+      const res = await api.listSolutionKnowledge({ memory_type: 'solved_playbook', limit: 6 })
+      setLivePlaybooks(res.items)
+    } catch {
+      setLivePlaybooks([])
+    } finally {
+      setPlaybooksLoading(false)
+    }
+  }
 
   const loadWorkspaceMeta = useCallback(async () => {
     try {
@@ -161,7 +203,7 @@ export function AssistantWorkspacePage() {
     if (activeView === 'chat') {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [messages.length, selectedSessionId, activeView])
+  }, [messages.length, streamingSteps.length, streamingText, selectedSessionId, activeView])
 
   const handleSelectImages = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -193,19 +235,89 @@ export function AssistantWorkspacePage() {
     const text = rawText || (imagesPayload ? L('Analyze the attached image cleanly.', 'حلل الصورة المرفقة واشرح المطلوب.') : '')
     const targetId = selectedSessionId || mainSession?.id
     if (!text || !targetId) return
+
     setSending(true)
     setQuickOpen(false)
+    setTemplatesOpen(false)
+    setStreamingSteps([])
+    setStreamingArtifacts([])
+    setStreamingText('')
+
     const prevImages = attachedImages
     if (!overrideText) {
       setDraft('')
       setAttachedImages([])
     }
+
+    const tempUserId = `temp-user-${Date.now()}`
+    let appendedUserId = tempUserId
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: tempUserId,
+        session_id: targetId,
+        role: 'user',
+        message_kind: 'chat',
+        content: text,
+        structured_json: null,
+        citations: [],
+        created_at: new Date().toISOString(),
+      },
+    ])
+
+    let completedStream = false
     try {
-      const res = await api.sendAssistantMessage(targetId, text, imagesPayload)
-      setActiveSession(res.session)
-      setMessages((prev) => [...prev, res.user_message, res.assistant_message])
-      void loadWorkspaceMeta()
+      await api.streamAssistantMessage(
+        targetId,
+        text,
+        (evt) => {
+          if (evt.type === 'user_message' && evt.message) {
+            const persistedUser = evt.message
+            appendedUserId = persistedUser.id
+            setMessages((prev) =>
+              prev.map((m) => (m.id === tempUserId ? persistedUser : m))
+            )
+          } else if (evt.type === 'step_start' && evt.step) {
+            const st = evt.step
+            setStreamingSteps((prev) => [...prev.filter((x) => x.id !== st.id), st])
+          } else if (evt.type === 'step_done' && evt.step) {
+            const st = evt.step
+            setStreamingSteps((prev) =>
+              prev.some((x) => x.id === st.id)
+                ? prev.map((x) => (x.id === st.id ? st : x))
+                : [...prev, st]
+            )
+          } else if (evt.type === 'artifact' && evt.artifact) {
+            const art = evt.artifact
+            setStreamingArtifacts((prev) => [...prev, art])
+          } else if (evt.type === 'token' && evt.delta) {
+            setStreamingText((prev) => prev + evt.delta)
+          } else if (evt.type === 'done' && evt.session && evt.assistant_message) {
+            completedStream = true
+            const persistedUser = evt.user_message
+            const persistedAsst = evt.assistant_message
+            setActiveSession(evt.session)
+            setMessages((prev) => {
+              const withoutTemp = prev.filter(
+                (m) => m.id !== tempUserId && m.id !== appendedUserId && m.id !== persistedUser?.id
+              )
+              return persistedUser
+                ? [...withoutTemp, persistedUser, persistedAsst]
+                : [...withoutTemp, persistedAsst]
+            })
+            void loadWorkspaceMeta()
+          } else if (evt.type === 'error') {
+            throw new Error(evt.detail || 'Stream error')
+          }
+        },
+        imagesPayload
+      )
+
+      if (!completedStream) {
+        await loadSessionDetail(targetId)
+      }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempUserId && m.id !== appendedUserId))
       if (!overrideText) {
         setDraft(rawText)
         setAttachedImages(prevImages)
@@ -213,6 +325,28 @@ export function AssistantWorkspacePage() {
       toast.error(err instanceof Error ? err.message : L('Failed to send message', 'تعذر إرسال الرسالة'))
     } finally {
       setSending(false)
+      setStreamingSteps([])
+      setStreamingArtifacts([])
+      setStreamingText('')
+    }
+  }
+
+  const handleResetChat = async () => {
+    const targetId = activeSession?.id || selectedSessionId || mainSession?.id
+    if (!targetId) return
+    setBusyAction(true)
+    try {
+      await api.resetAssistantSession(targetId)
+      setMessages([])
+      setStreamingSteps([])
+      setStreamingArtifacts([])
+      setStreamingText('')
+      void loadWorkspaceMeta()
+      toast.success(L('Conversation cleared', 'تم مسح المحادثة والبدء من جديد'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : L('Failed to reset chat', 'تعذر مسح المحادثة'))
+    } finally {
+      setBusyAction(false)
     }
   }
 
@@ -295,6 +429,186 @@ export function AssistantWorkspacePage() {
     }
   }
 
+  const handleCopyThread = async () => {
+    if (messages.length === 0) {
+      toast.info(L('No messages in this conversation yet.', 'لا توجد رسائل لنسخها بعد.'))
+      return
+    }
+    const md = messages
+      .map((m) => `### ${m.role === 'user' ? user?.full_name || 'Operator' : personaTitle}\n${m.content}`)
+      .join('\n\n')
+    try {
+      await navigator.clipboard.writeText(md)
+      toast.success(L('Conversation copied as Markdown', 'تم نسخ المحادثة بصيغة Markdown'))
+    } catch {
+      toast.error(L('Clipboard access unavailable', 'تعذر النسخ إلى الحافظة'))
+    }
+  }
+
+  const personaTitle = isAdmin
+    ? L('Exec Analyst', 'محلل العمليات')
+    : isSupervisor
+      ? L('Team Lead AI', 'مساعد المشرف')
+      : L('Care Colleague', 'مساعد الخدمة')
+
+  const roleDashboardRoute = isAdmin
+    ? '/system-performance'
+    : isSupervisor
+      ? '/overview'
+      : '/tickets'
+
+  const promptTemplates = activeSession?.ticket_id
+    ? locale === 'ar'
+      ? [
+          {
+            label: 'صياغة رد هادئ للعميل',
+            text: 'اكتب لي جملة ترحيب واعتذار مهذبة ومختصرة بلهجة مصرية احترافية لهذه الحالة.',
+          },
+          {
+            label: 'خطة تشخيص سريعة',
+            text: 'رتب لي أهم 3 أسئلة تشخيصية وخطوات حل عملية لمكالمة العميل الآن.',
+          },
+          {
+            label: 'فحص مخاطر التأخير',
+            text: 'هل هذه الحالة قريبة من تجاوز المهلة وما الأولوية القصوى لتنفيذها؟',
+          },
+          {
+            label: 'تجنب أخطاء المحاولات السابقة',
+            text: 'ما الأخطاء أو الخطوات التي يجب تجنبها في هذه المكالمة بناء على التجارب السابقة؟',
+          },
+        ]
+      : [
+          {
+            label: 'Polite Customer Opening',
+            text: 'Draft a calm, polite telecom opening response tailored to this customer case.',
+          },
+          {
+            label: '3-Step Troubleshooting Plan',
+            text: 'Outline the top 3 diagnostic questions and practical resolution steps for this callback.',
+          },
+          {
+            label: 'SLA Risk Check',
+            text: 'Assess callback deadline risk and immediate next action for this ticket.',
+          },
+          {
+            label: 'Anti-Pattern Guardrails',
+            text: 'List mistakes to avoid based on previous follow-up attempts and failure lessons.',
+          },
+        ]
+    : isAdmin
+      ? locale === 'ar'
+        ? [
+            {
+              label: 'مراجعة أداء الأقسام',
+              text: 'اعرض لي مقارنة بين الأقسام الأربعة اليوم من حيث السرعة والالتزام بالمهلة ونسبة الحل.',
+            },
+            {
+              label: 'تقييم المشرفين والانضباط',
+              text: 'من المشرف الأعلى التزاما اليوم وما الأقسام التي لديها تذاكر متأخرة الآن؟',
+            },
+            {
+              label: 'تقرير صحة مسار النظام',
+              text: 'لخص لي نسبة التوجيه المباشر الناجح E2E ومتوسط زمن المعالجة عبر المحطات.',
+            },
+            {
+              label: 'تنبيهات الحالات الحرجة',
+              text: 'ما الحالات العاجلة التي تحتاج متابعة إشرافية فورية الآن؟',
+            },
+          ]
+        : [
+            {
+              label: 'Department Benchmark',
+              text: 'Compare all 4 telecom departments today on response speed, on-time SLA, and resolution rate.',
+            },
+            {
+              label: 'Supervisor Accountability',
+              text: 'Which department supervisors lead on-time SLA today and where are overdue delays concentrated?',
+            },
+            {
+              label: 'Pipeline Health Summary',
+              text: 'Summarize straight-through E2E routing success rate, errors, and station latencies.',
+            },
+            {
+              label: 'Urgent Escalation Check',
+              text: 'Flag urgent open queues across departments needing supervisor attention right now.',
+            },
+          ]
+      : isSupervisor
+        ? locale === 'ar'
+          ? [
+              {
+                label: 'ترتيب موظفي الفريق',
+                text: 'رتب لي موظفي قسمي اليوم حسب نسبة الحل من أول مرة والالتزام بمهلة الاتصال.',
+              },
+              {
+                label: 'متابعة التأخيرات',
+                text: 'من في فريقي لديه حالات متأخرة الآن وما خطة إعادة التوازن المقترحة؟',
+              },
+              {
+                label: 'توجيه وتدريب الفريق',
+                text: 'ما أبرز نقاط التحسين في جودة مكالمات فريقي حسب دروس الذاكرة المتعلمة؟',
+              },
+              {
+                label: 'ملخص ضغط الوردية',
+                text: 'اعرض لي توزيع الحمل الحالي على الموظفين الخمسة ومن متاح لاستلام حالات جديدة.',
+              },
+            ]
+          : [
+              {
+                label: 'Rank My 5 Specialists',
+                text: 'Rank my department specialists today by first-call resolution, speed, and SLA compliance.',
+              },
+              {
+                label: 'Overdue Callback Review',
+                text: 'Which specialists have overdue callbacks right now and how should workload rebalance?',
+              },
+              {
+                label: 'Coaching Insights',
+                text: 'Summarize recurring call coaching lessons for my team from learned playbooks.',
+              },
+              {
+                label: 'Shift Capacity Check',
+                text: 'Show current load vs capacity for every specialist on shift right now.',
+              },
+            ]
+        : locale === 'ar'
+          ? [
+              {
+                label: 'ترتيب أولويات مكالماتي',
+                text: 'رتب لي حالاتي المفتوحة الآن حسب الأولوية وقرب انتهاء المهلة.',
+              },
+              {
+                label: 'تجهيز مكالمة متابعة',
+                text: 'لخص لي حالات قيد المتابعة مع الخطوة القادمة لكل حالة.',
+              },
+              {
+                label: 'أسلوب احتواء العميل الغاضب',
+                text: 'اقترح لي أسلوب تواصل هادئ واحترافي لاحتواء عميل مستاء من تأخر الخدمة.',
+              },
+              {
+                label: 'أفضل الحلول الموثقة',
+                text: 'ما أبرز الحلول الناجحة الموثقة في دليل الحلول لحالات قائمتي الحالية؟',
+              },
+            ]
+          : [
+              {
+                label: 'Prioritize My Callbacks',
+                text: 'Order my open assigned cases by urgency score and upcoming SLA deadline.',
+              },
+              {
+                label: 'Prepare Follow-Up Queue',
+                text: 'Summarize my pending follow-up cases and recommended next step for each.',
+              },
+              {
+                label: 'De-escalation Script',
+                text: 'Give me a calm, professional telecom opening for a frustrated customer.',
+              },
+              {
+                label: 'Relevant Solution Guides',
+                text: 'Which solved playbooks in memory apply best to my current open cases?',
+              },
+            ]
+
   const quickPrompts = activeSession?.ticket_id
     ? locale === 'ar'
       ? [
@@ -359,7 +673,7 @@ export function AssistantWorkspacePage() {
                 : activeSession?.title || L('Main', 'المحادثة الرئيسية')
 
   return (
-    <div className='flex h-[calc(100svh-4rem)] min-h-0 w-full overflow-hidden bg-background'>
+    <div className='relative flex h-[calc(100svh-4rem)] min-h-0 w-full overflow-hidden bg-background'>
       {!railCollapsed && (
         <AgentRail
           locale={locale}
@@ -373,6 +687,7 @@ export function AssistantWorkspacePage() {
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
           playbooksCount={playbooksCount}
+          antipatternsCount={antipatternsCount}
           unreadAlertsCount={unreadAlertsCount}
           sessionsLoading={sessionsLoading}
           onCollapse={() => setRailCollapsed(true)}
@@ -403,13 +718,63 @@ export function AssistantWorkspacePage() {
               {headerTitle}
             </h1>
             {activeView === 'chat' && activeSession?.status === 'completed' && (
-              <Badge variant='secondary' className='bg-status-success-bg text-status-success-fg text-xs'>
+              <span className={`${SVR_TAG_BASE} bg-[#00C853]`}>
                 {L('Completed', 'مكتملة')}
-              </Badge>
+              </span>
             )}
           </div>
 
           <div className='flex shrink-0 items-center gap-1'>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon'
+                  className='size-8 text-muted-foreground hover:text-foreground'
+                  title={L('Live workspace pulse', 'نبض العمل المباشر')}
+                  aria-label={L('Live workspace pulse', 'نبض العمل المباشر')}
+                >
+                  <BarChart3 className='size-4' />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align='end' className='w-64 space-y-2.5 p-3 text-xs'>
+                <div className='flex items-center justify-between'>
+                  <span className='font-semibold text-foreground'>{personaTitle}</span>
+                  <span className={`${SVR_TAG_BASE} bg-[#00BFA5] px-1.5 py-0 text-[10px]`}>
+                    Gemma 3 4B
+                  </span>
+                </div>
+                <div className='space-y-1.5 border-t border-border pt-2 text-muted-foreground tabular-nums'>
+                  <div className='flex justify-between'>
+                    <span>{L('Unread alerts', 'تنبيهات جديدة')}</span>
+                    <span className='font-medium text-foreground'>{unreadAlertsCount}</span>
+                  </div>
+                  <div className='flex justify-between'>
+                    <span>{L('Solution guides', 'دليل الحلول')}</span>
+                    <span className='font-medium text-foreground'>{playbooksCount}</span>
+                  </div>
+                  <div className='flex justify-between'>
+                    <span>{L('Learned lessons', 'الدروس المتعلمة')}</span>
+                    <span className='font-medium text-foreground'>{playbooksCount + antipatternsCount}</span>
+                  </div>
+                  <div className='flex justify-between'>
+                    <span>{L('Active session', 'الجلسة الحالية')}</span>
+                    <span className='font-medium text-foreground'>{messages.length} {L('msgs', 'رسالة')}</span>
+                  </div>
+                </div>
+                <Button size='sm' variant='outline' className='h-7 w-full text-xs' asChild>
+                  <Link to={roleDashboardRoute as '/overview'}>
+                    {isAdmin
+                      ? L('Open System Performance', 'فتح أداء النظام')
+                      : isSupervisor
+                        ? L('Open Team Overview', 'فتح لوحة القسم')
+                        : L('Open My Cases', 'فتح حالاتي')}
+                  </Link>
+                </Button>
+              </PopoverContent>
+            </Popover>
+
             <Button
               type='button'
               variant='ghost'
@@ -453,6 +818,14 @@ export function AssistantWorkspacePage() {
                 <DropdownMenuItem onClick={() => void handleGenerateBriefing()}>
                   <CalendarClock className='size-3.5' />
                   {L('Generate Daily Summary', 'إنشاء ملخص اليوم')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void handleCopyThread()}>
+                  <Copy className='size-3.5' />
+                  {L('Copy Thread as Markdown', 'نسخ المحادثة بصيغة Markdown')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void handleResetChat()}>
+                  <RotateCcw className='size-3.5' />
+                  {L('Reset Chat', 'بدء محادثة نظيفة')}
                 </DropdownMenuItem>
                 {activeSession?.ticket_id && (
                   <>
@@ -541,16 +914,10 @@ export function AssistantWorkspacePage() {
                   </div>
                 ) : messages.length === 0 ? (
                   <div className='flex flex-col items-center justify-center gap-4 py-16 text-center'>
-                    <span className='inline-flex size-11 items-center justify-center rounded-xl border border-border bg-surface-1 text-foreground'>
-                      <Bot className='size-5' />
-                    </span>
+                    <AgentPersonaAvatar role={user?.role} size={56} />
                     <div className='space-y-1.5'>
                       <h2 className='text-lg font-semibold'>
-                        {isAdmin
-                          ? L('Operations Assistant', 'مساعد إدارة العمليات والأقسام')
-                          : isSupervisor
-                            ? L('Team Supervisor Assistant', 'مساعد مشرف القسم')
-                            : L('Care Specialist Assistant', 'المساعد الشخصي للموظف')}
+                        {personaTitle}
                       </h2>
                       <p className='max-w-lg text-sm leading-relaxed text-muted-foreground'>
                         {isAdmin
@@ -604,7 +971,7 @@ export function AssistantWorkspacePage() {
                               locale={locale}
                             />
                             <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums'>
-                              <span className='inline-flex items-center gap-1 font-medium text-[#00C853]'>
+                              <span className='inline-flex items-center gap-1 font-medium text-[#2979FF]'>
                                 <Check className='size-3.5' />
                                 {L('Task completed', 'اكتمل التحليل')}
                               </span>
@@ -627,7 +994,19 @@ export function AssistantWorkspacePage() {
                           </div>
                         ) : (
                           <div className='max-w-[88%] space-y-2.5'>
+                            {Boolean(msg.structured_json?.agent_trace) && (
+                              <AgentTracePanel
+                                trace={msg.structured_json!.agent_trace as AgentTracePayload}
+                                locale={locale}
+                              />
+                            )}
                             <ChatMarkdown content={msg.content} />
+                            {Array.isArray(msg.structured_json?.artifacts) && (
+                              <AgentArtifactCards
+                                artifacts={msg.structured_json!.artifacts as AgentArtifactFile[]}
+                                locale={locale}
+                              />
+                            )}
                             {msg.citations.length > 0 && (
                               <div className='flex flex-wrap gap-1.5 pt-1'>
                                 {msg.citations.slice(0, 4).map((c, idx) =>
@@ -645,9 +1024,9 @@ export function AssistantWorkspacePage() {
                               </div>
                             )}
                             <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums'>
-                              <span className='inline-flex items-center gap-1 font-medium text-[#00C853]'>
+                              <span className='inline-flex items-center gap-1 font-medium text-[#2979FF]'>
                                 <Check className='size-3.5' />
-                                {L('Completed', 'تم التنفيذ')}
+                                {L('Task completed', 'اكتملت المهمة')}
                               </span>
                               <span>|</span>
                               <button
@@ -658,7 +1037,7 @@ export function AssistantWorkspacePage() {
                                 title={L('Copy reply', 'نسخ الرد')}
                               >
                                 {copiedMsgId === msg.id ? (
-                                  <Check className='size-3 text-[#00C853]' />
+                                  <Check className='size-3 text-[#2979FF]' />
                                 ) : (
                                   <Copy className='size-3' />
                                 )}
@@ -674,14 +1053,28 @@ export function AssistantWorkspacePage() {
                     )
                   })
                 )}
+                {sending && (
+                  <div className='max-w-[88%] space-y-2.5'>
+                    <AgentTracePanel
+                      trace={{ total_ms: streamElapsedMs, steps: streamingSteps }}
+                      isStreaming
+                      liveElapsedMs={streamElapsedMs}
+                      locale={locale}
+                    />
+                    {streamingText && <ChatMarkdown content={streamingText} />}
+                    {streamingArtifacts.length > 0 && (
+                      <AgentArtifactCards artifacts={streamingArtifacts} locale={locale} />
+                    )}
+                  </div>
+                )}
                 <div ref={bottomRef} />
               </div>
             </div>
 
-            {/* MuseWork-style Rounded Bottom Composer with Multimodal + Attachment & Quick Prompts */}
+            {/* Reference-Grade Rounded Composer Box with Multimodal Attach, Templates, Quick Prompts & Playbooks */}
             <div className='mx-auto w-full max-w-3xl shrink-0 px-6 pt-2 pb-5'>
               <form
-                className='rounded-2xl border border-border bg-card px-4 py-3 shadow-xs focus-within:border-foreground/30'
+                className='rounded-2xl border border-border bg-card px-4 py-3 shadow-xs focus-within:border-foreground/35'
                 onSubmit={(e) => {
                   e.preventDefault()
                   void handleSend()
@@ -722,8 +1115,8 @@ export function AssistantWorkspacePage() {
                     }
                   }}
                   rows={2}
-                  aria-label={L('Ask SVR Copilot', 'اسأل المساعد الذكي')}
-                  placeholder={L('Ask SVR Copilot...', 'اسأل المساعد الذكي...')}
+                  aria-label={L(`Ask ${personaTitle}`, `اسأل ${personaTitle}`)}
+                  placeholder={L(`Ask ${personaTitle}...`, `اسأل ${personaTitle}...`)}
                   className='max-h-36 min-h-[44px] w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none'
                   dir='auto'
                 />
@@ -743,13 +1136,54 @@ export function AssistantWorkspacePage() {
                       type='button'
                       variant='ghost'
                       size='icon'
-                      className='size-7 rounded-full text-muted-foreground hover:text-foreground'
+                      className='relative size-7 rounded-full text-muted-foreground hover:text-foreground'
                       title={L('Attach screenshot or image', 'إرفاق صورة أو لقطة شاشة')}
                       aria-label={L('Attach image', 'إرفاق صورة')}
                       onClick={() => imageInputRef.current?.click()}
                     >
-                      <ImagePlus className='size-4' />
+                      <Plus className='size-4' />
+                      {attachedImages.length > 0 && (
+                        <span className='absolute -end-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-[#2979FF] text-[9px] font-bold text-white'>
+                          {attachedImages.length}
+                        </span>
+                      )}
                     </Button>
+
+                    <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon'
+                          className='size-7 rounded-full text-muted-foreground hover:text-foreground'
+                          title={L('Role prompt templates', 'قوالب جاهزة')}
+                          aria-label={L('Role prompt templates', 'قوالب جاهزة')}
+                        >
+                          <Wand2 className='size-4' />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align='start' className='w-72 p-1.5'>
+                        <div className='px-2 py-1 text-xs font-medium text-muted-foreground'>
+                          {L('Prompt Templates', 'قوالب أوامر جاهزة')}
+                        </div>
+                        {promptTemplates.map((tpl, idx) => (
+                          <button
+                            key={idx}
+                            type='button'
+                            onClick={() => {
+                              setDraft(tpl.text)
+                              setTemplatesOpen(false)
+                              window.setTimeout(() => composerRef.current?.focus(), 40)
+                            }}
+                            className='w-full rounded-md px-2.5 py-1.5 text-start transition-colors hover:bg-muted'
+                            dir='auto'
+                          >
+                            <div className='text-xs font-medium text-foreground'>{tpl.label}</div>
+                            <div className='line-clamp-1 text-[11px] text-muted-foreground'>{tpl.text}</div>
+                          </button>
+                        ))}
+                      </PopoverContent>
+                    </Popover>
 
                     <Popover open={quickOpen} onOpenChange={setQuickOpen}>
                       <PopoverTrigger asChild>
@@ -761,7 +1195,7 @@ export function AssistantWorkspacePage() {
                           title={L('Suggested questions', 'أسئلة مقترحة')}
                           aria-label={L('Suggested questions', 'أسئلة مقترحة')}
                         >
-                          <Plus className='size-4' />
+                          <ListChecks className='size-4' />
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent align='start' className='w-72 p-1.5'>
@@ -781,19 +1215,111 @@ export function AssistantWorkspacePage() {
                         ))}
                       </PopoverContent>
                     </Popover>
+
+                    <Popover open={playbooksPopoverOpen} onOpenChange={(o) => void openPlaybooksPopover(o)}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon'
+                          className='size-7 rounded-full text-muted-foreground hover:text-foreground'
+                          title={L('Insert from Solution Guides', 'إدراج من دليل الحلول')}
+                          aria-label={L('Insert from Solution Guides', 'إدراج من دليل الحلول')}
+                        >
+                          <Puzzle className='size-4' />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align='start' className='w-80 p-2'>
+                        <div className='flex items-center justify-between px-1.5 pb-1.5'>
+                          <span className='text-xs font-medium text-muted-foreground'>
+                            {L('Solution Guides', 'دليل الحلول')}
+                          </span>
+                          <button
+                            type='button'
+                            onClick={() => {
+                              setPlaybooksPopoverOpen(false)
+                              setActiveView('skills')
+                            }}
+                            className='text-[11px] font-medium text-foreground hover:underline'
+                          >
+                            {L('Open all', 'عرض الكل')}
+                          </button>
+                        </div>
+                        {playbooksLoading ? (
+                          <div className='flex items-center gap-2 px-2 py-4 text-xs text-muted-foreground'>
+                            <Loader2 className='size-3.5 animate-spin' />
+                            {L('Loading guides...', 'جاري التحميل...')}
+                          </div>
+                        ) : livePlaybooks.length === 0 ? (
+                          <p className='px-2 py-3 text-xs text-muted-foreground'>
+                            {L('No solved guides saved yet.', 'لا توجد حلول محفوظة بعد.')}
+                          </p>
+                        ) : (
+                          <div className='max-h-56 space-y-1 overflow-y-auto'>
+                            {livePlaybooks.map((pb) => (
+                              <button
+                                key={pb.id}
+                                type='button'
+                                onClick={() => {
+                                  const prompt =
+                                    locale === 'ar'
+                                      ? `استخدم خطوات هذا الحل السابق (${pb.problem_signature}): ${pb.root_cause}`
+                                      : `Apply guidance from solved case (${pb.problem_signature}): ${pb.root_cause}`
+                                  setDraft((prev) => (prev ? `${prev}\n${prompt}` : prompt))
+                                  setPlaybooksPopoverOpen(false)
+                                  window.setTimeout(() => composerRef.current?.focus(), 40)
+                                }}
+                                className='w-full rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted'
+                                dir='auto'
+                              >
+                                <div className='line-clamp-1 text-xs font-medium text-foreground'>
+                                  {pb.problem_signature}
+                                </div>
+                                <div className='line-clamp-1 text-[11px] text-muted-foreground'>
+                                  {pb.root_cause}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </PopoverContent>
+                    </Popover>
                   </div>
 
                   <div className='flex items-center gap-2.5'>
-                    <span className='hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex'>
-                      <Sparkles className='size-3 text-[#01D6D0]' />
-                      Gemma 3 4B · Multimodal
+                    <span className='hidden items-center gap-1.5 text-xs sm:inline-flex'>
+                      <span className='font-medium text-foreground'>Gemma 3 4B</span>
+                      <span className='text-muted-foreground'>Multimodal</span>
                     </span>
+                    <button
+                      type='button'
+                      disabled={busyAction}
+                      onClick={() => {
+                        if (activeSession?.ticket_id) {
+                          void handleRefreshBrief()
+                        } else {
+                          void handleGenerateBriefing()
+                        }
+                      }}
+                      className='inline-flex items-center gap-1 rounded-full border border-border bg-surface-1 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-2 disabled:opacity-60'
+                    >
+                      {busyAction ? (
+                        <Loader2 className='size-3 animate-spin text-muted-foreground' />
+                      ) : (
+                        <Sparkles className='size-3 text-muted-foreground' />
+                      )}
+                      <span>
+                        {activeSession?.ticket_id
+                          ? L('Refresh Guide', 'تحديث الدليل')
+                          : L('Daily Brief', 'ملخص اليوم')}
+                      </span>
+                    </button>
                     <Button
                       type='submit'
                       size='icon'
                       disabled={sending || (!draft.trim() && attachedImages.length === 0)}
                       aria-label={L('Send message', 'إرسال')}
-                      className='size-8 shrink-0 rounded-full bg-[#01D6D0] text-[#01494F] hover:bg-[#01D6D0]/90 disabled:bg-muted disabled:text-muted-foreground'
+                      className='size-8 shrink-0 rounded-full bg-foreground text-background hover:opacity-90 disabled:bg-muted disabled:text-muted-foreground'
                     >
                       {sending ? (
                         <Loader2 className='size-4 animate-spin' />
@@ -813,6 +1339,7 @@ export function AssistantWorkspacePage() {
       {inspectorOpen && (
         <AgentInspector
           locale={locale}
+          userRole={user?.role}
           activeSession={activeSession}
           trace={trace}
           notifications={notifications}

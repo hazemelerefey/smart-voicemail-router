@@ -155,11 +155,11 @@ export function SystemPerformancePage() {
       )}
 
       {/* Gold Metric Hero Banner */}
-      <Card className='mb-6 border-[#01D6D0]/35'>
+      <Card className='mb-6 border-border'>
         <CardContent className='flex flex-wrap items-center justify-between gap-4 p-5'>
           <div className='space-y-1.5'>
             <div className='flex flex-wrap items-center gap-2'>
-              <span className={`${SVR_TAG_BASE} bg-[#01494F] text-[#01D6D0]`}>
+              <span className={`${SVR_TAG_BASE} bg-[#00BFA5]`}>
                 <Award className='size-3 shrink-0' />
                 {L('GOLD SYSTEM METRIC', 'المؤشر الرئيسي للنظام')}
               </span>

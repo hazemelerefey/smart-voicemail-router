@@ -426,7 +426,33 @@ class AgentReadOnlyTools:
         )
 
         top_agents: list[dict[str, Any]] = []
-        if agent_id is None:
+        assigned_open_tickets: list[dict[str, Any]] = []
+        if agent_id is not None:
+            open_rows = db.scalars(
+                select(Ticket)
+                .where(
+                    *ticket_filter,
+                    Ticket.status.in_(["ready", "in_progress", "follow_up"]),
+                )
+                .order_by(Ticket.priority_score.desc(), Ticket.created_at.asc())
+                .limit(6)
+            ).all()
+            for tk in open_rows:
+                snap = compute_live_sla_snapshot(tk)
+                assigned_open_tickets.append(
+                    {
+                        "ticket_ref": f"#{tk.id[:4].upper()}",
+                        "ticket_id": tk.id,
+                        "status": tk.status,
+                        "category": tk.complaint_category,
+                        "priority_score": tk.priority_score,
+                        "queue_priority": tk.queue_priority,
+                        "sla_is_overdue": snap.get("sla_is_overdue"),
+                        "sla_remaining_seconds": snap.get("sla_remaining_seconds"),
+                        "summary": (tk.summary or tk.customer_request or "")[:140],
+                    }
+                )
+        elif agent_id is None:
             ag_stmt = select(Agent).where(Agent.organization_id == organization_id, Agent.active.is_(True))
             if department_id is not None:
                 ag_stmt = ag_stmt.where(Agent.department_id == department_id)
@@ -454,6 +480,7 @@ class AgentReadOnlyTools:
             "learned_playbooks_count": playbooks_count,
             "learned_antipatterns_count": antipatterns_count,
             "agents": top_agents,
+            "assigned_open_tickets": assigned_open_tickets,
         }
 
     def get_workforce_overview(

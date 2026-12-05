@@ -16,23 +16,15 @@ import {
 import { useSvr } from '@/context/svr-provider'
 import { useTheme } from '@/context/theme-provider'
 import { Main } from '@/components/layout/main'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { SVR_TAG_BASE } from '@/components/svr/status-badges'
+import { OperatorProfileAvatar } from '@/components/svr/svr-avatars'
 import { api } from '@/lib/api'
 import { labelForSkill } from '@/lib/i18n'
 import { formatUtcTimestamp } from '@/lib/taxonomy'
 import type { AgentResponse } from '@/lib/types'
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('')
-}
 
 export function AccountPage() {
   const { user, locale, setLocale, logout, wsStatus, reconnectWs } = useSvr()
@@ -92,7 +84,7 @@ export function AccountPage() {
         <Card>
           <CardHeader>
             <CardTitle className='flex items-center gap-2 text-base'>
-              <UserCheck className='size-4 text-primary' />
+              <UserCheck className='size-4 text-muted-foreground' />
               <span>{L('Operator Identity', 'هوية المشغّل')}</span>
             </CardTitle>
             <CardDescription>
@@ -101,18 +93,14 @@ export function AccountPage() {
           </CardHeader>
           <CardContent className='space-y-4'>
             <div className='flex items-center gap-4'>
-              <Avatar className='h-14 w-14 rounded-xl'>
-                <AvatarFallback className='rounded-xl bg-primary text-base font-bold text-primary-foreground'>
-                  {initials(user.full_name)}
-                </AvatarFallback>
-              </Avatar>
+              <OperatorProfileAvatar name={user.full_name} role={user.role} size={56} rounded='xl' />
               <div className='min-w-0 flex-1'>
                 <div className='flex flex-wrap items-center gap-2'>
                   <h2 className='truncate text-lg font-semibold'>{user.full_name}</h2>
                   <Badge variant='secondary'>{user.role.toUpperCase()}</Badge>
-                  <Badge variant={user.active ? 'outline' : 'destructive'}>
+                  <span className={`${SVR_TAG_BASE} ${user.active ? 'bg-[#00C853]' : 'bg-[#FF1744]'}`}>
                     {user.active ? L('Active', 'نشط') : L('Inactive', 'غير نشط')}
-                  </Badge>
+                  </span>
                 </div>
                 <p className='truncate text-sm text-muted-foreground'>{user.email}</p>
               </div>
@@ -135,7 +123,7 @@ export function AccountPage() {
         <Card>
           <CardHeader>
             <CardTitle className='flex items-center gap-2 text-base'>
-              <Languages className='size-4 text-primary' />
+              <Languages className='size-4 text-muted-foreground' />
               <span>{L('Workspace Preferences', 'تفضيلات مساحة العمل')}</span>
             </CardTitle>
             <CardDescription>
@@ -207,7 +195,7 @@ export function AccountPage() {
           <Card>
             <CardHeader>
               <CardTitle className='flex items-center gap-2 text-base'>
-                <Activity className='size-4 text-primary' />
+                <Activity className='size-4 text-muted-foreground' />
                 <span>{L('Telecom Skills & Shift Capacity', 'المهارات وسعة المناوبة')}</span>
               </CardTitle>
               <CardDescription>
@@ -252,7 +240,7 @@ export function AccountPage() {
         <Card className={linkedAgent ? undefined : 'lg:col-span-2'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2 text-base'>
-              <ShieldCheck className='size-4 text-primary' />
+              <ShieldCheck className='size-4 text-muted-foreground' />
               <span>{L('Session & Security', 'الجلسة والأمان')}</span>
             </CardTitle>
             <CardDescription>
@@ -266,8 +254,8 @@ export function AccountPage() {
             <div className='grid gap-3 sm:grid-cols-2'>
               <div className='flex items-center justify-between rounded-lg border border-border px-3 py-2'>
                 <span className='text-muted-foreground'>{L('Session Status', 'حالة الجلسة')}</span>
-                <span className='inline-flex items-center gap-1.5 font-medium text-status-success-fg'>
-                  <CheckCircle2 className='size-3.5' />
+                <span className={`${SVR_TAG_BASE} bg-[#00C853]`}>
+                  <CheckCircle2 className='size-3 shrink-0' />
                   {L('Active & Protected', 'نشطة ومحمية')}
                 </span>
               </div>
