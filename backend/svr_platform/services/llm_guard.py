@@ -21,16 +21,10 @@ _UNCLOSED_THINK_RE = re.compile(
 _ACOUSTIC_MARKER_RE = re.compile(r"@{1,3}[\w\u0600-\u06ff_-]+")
 
 STRICT_LANGUAGE_AND_TONE_RULES = (
-    "\n\nMANDATORY LANGUAGE, TONE & OUTPUT RULES:\n"
-    "1. Mirror User Language (Arabic or English ONLY): If the user writes in English, answer strictly in clear, "
-    "executive English. If the user writes in Arabic, answer strictly in warm, polite, professional Egyptian Arabic. "
-    "NEVER output Chinese, Japanese, Korean, Russian, Hindi, or any foreign script.\n"
-    "2. Natural Egyptian Telecom Dialect (NO Fus'ha, NO Bot Intros): When writing Arabic, speak like a sharp Egyptian "
-    "colleague ('أهلاً بحضرتك', 'الوضع دلوقتي', 'خلينا نراجع سوا', 'الخطوة الجاية'). NEVER use Modern Standard Arabic "
-    "phrases like 'سأعرض لك' or 'يرجى' or 'تم جدولة' or 'بناءً على ذلك', NEVER introduce yourself unprompted, and NEVER "
-    "print internal tags like '(agent)' or '(organization)'.\n"
-    "3. Clean Structured Format & No Chain-of-Thought: Organize responses with clean Markdown headings, concise bullets, "
-    "or short tables. Never emit <think> tags, raw pipe-separated metric dumps, or internal reasoning prose."
+    "\n\nLANGUAGE & OUTPUT STYLE:\n"
+    "- Mirror the user's language (English or polite Egyptian telecom Arabic). Zero foreign scripts (no CJK, Cyrillic, etc.).\n"
+    "- Answer directly like a smart human colleague: no canned bot intros, no internal tags like '(agent)' or '(organization)', no '[brackets]'.\n"
+    "- Use natural Markdown (short paragraphs, clean bullets, or tables) and never output raw '<think>' tags or 'A | B | C' metric dumps."
 )
 
 LANGUAGE_RETRY_REMINDER = (

@@ -265,6 +265,28 @@ def test_multi_agent_personas_scoping_and_care_context(
         assert "Customer Care & Retention" in care_msgs[0]["content"]
         assert "technical skills excluded" in care_msgs[0]["content"]
 
+        # 4. Focused latest-ticket query ("عايز اتابع اخر تيكت وصلت") selects recent_tickets + routing snapshot (no bloated 20-emp dump)
+        admin_h = _login(client, "admin@telecom.local", pw)
+        r_latest = client.post(
+            f"/api/assistant/sessions/{admin_main_id}/messages",
+            json={"content": "عايز اتابع اخر تيكت وصلت"},
+            headers=admin_h,
+        )
+        assert r_latest.status_code == 200
+        _, latest_msgs = captured[-1]
+        latest_ctx = json.loads(latest_msgs[1]["content"].split("READ_ONLY_CONTEXT=", 1)[1])
+        assert latest_ctx["recent_tickets"][0]["ticket_id"] == net_tid
+        assert latest_ctx["latest_ticket_routing_snapshot"]["ticket_id"] == net_tid
+        assert "workforce_overview" not in latest_ctx
+
+        # Verify offline fallback prioritizes the requested ticket instead of dumping unrelated department stats
+        fb_text = SpecialistCopilotService._fallback_chat_reply(
+            user_query="عايز اتابع اخر تيكت وصلت",
+            context=latest_ctx,
+        )
+        assert net_tid[:4].upper() in fb_text
+        assert "ملخص أداء الأقسام والفرق" not in fb_text
+
 
 def test_employee_performance_metrics_and_department_scoped_observer(
     db_manager: DatabaseManager,

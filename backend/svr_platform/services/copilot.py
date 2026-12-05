@@ -41,20 +41,47 @@ from .transcript_gate import validate_loopback_url
 logger = logging.getLogger("svr_platform.copilot")
 
 _UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+_SHORT_REF_RE = re.compile(r"#([0-9a-fA-F]{4,8})\b")
 _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
 _ARTIFACT_TRIGGER_RE = re.compile(
     r"\b(export|csv|download|report|file|excel|json|markdown|xlsx|sheet)\b|(?:تقرير|ملف|تصدير|شيت|اكسل|تحميل)",
     re.IGNORECASE,
 )
 _SYS_PERF_TRIGGER_RE = re.compile(
-    r"\b(system|pipeline|e2e|latency|p95|p50|throughput|error|station|gold|benchmark|kpi|overall|summary)\b"
-    r"|(?:النظام|المسار|زمن|السرعة|أداء|تقييم|الأقسام|مقارنة|تقرير|إجمالي)",
+    r"\b(system|pipeline|e2e|latency|p95|p50|throughput|error|station|gold|benchmark)\b"
+    r"|(?:النظام|المسار|زمن|السرعة|معدل الأخطاء|خطأ|أداء النظام|محطات)",
     re.IGNORECASE,
 )
 _EMP_TRIGGER_RE = re.compile(
-    r"\b(employee|employees|specialist|specialists|agent|team|rank|ranking|top|delay|overdue|emp|net|bil|app|care)\b"
-    r"|(?:موظف|موظفين|فريق|ترتيب|تأخير|أفضل|متأخر)",
+    r"\b(employee|employees|specialist|specialists|agent|agents|team|rank|ranking|top|scorecard|scorecards|delay|overdue|workload|emp|net|bil|app|care)\b"
+    r"|(?:موظف|موظفين|فريق|ترتيب|تأخير|أفضل|متأخر|ضغط العمل|أداء الموظفين)",
     re.IGNORECASE,
+)
+_DEPT_QUERY_RE = re.compile(
+    r"\b(department|departments|workforce|overview|kpi|kpis|sla|compliance|compare|comparison|bottleneck|bottlenecks|daily brief|workload|summary|queue|all depts|network|billing|digital app|customer care)\b"
+    r"|(?:اقسام|أقسام|قسم|الأقسام|مقارنة|ملخص اليوم|نظرة عامة|الوضع العام|الالتزام|المهلة|الشبكة|الفواتير|خدمة العملاء|أداء)",
+    re.IGNORECASE,
+)
+_TICKET_QUERY_RE = re.compile(
+    r"\b(ticket|tickets|case|cases|latest|newest|recent|arrived|follow.?up|voicemail|callback|caller|customer|subscriber)\b"
+    r"|(?:تيكت|تكت|تذكرة|تذاكر|حالة|حالات|اخر|أخر|احدث|أحدث|وصلت|متابعة|بريد صوتي|مكالمة|عميل|مشترك)",
+    re.IGNORECASE,
+)
+_LATEST_TICKET_RE = re.compile(
+    r"\b(latest|newest|last|most recent|just arrived)\b|(?:اخر|أخر|احدث|أحدث|وصلت|جديدة)",
+    re.IGNORECASE,
+)
+
+_PLANNER_TOOLS = (
+    "get_recent_tickets",
+    "trace_ticket_e2e",
+    "get_workload_pulse",
+    "get_workforce_overview",
+    "get_employee_scorecards",
+    "find_employee_metrics",
+    "get_system_performance",
+    "search_solution_knowledge",
+    "generate_report_file",
 )
 
 
@@ -64,6 +91,13 @@ def _detect_user_lang(text: str | None) -> Literal["ar", "en"]:
 
 def _should_generate_artifact(query: str | None) -> bool:
     return bool(_ARTIFACT_TRIGGER_RE.search(query or ""))
+
+
+class _AgentToolPlan(BaseModel):
+    """Structured tool-selection plan emitted by the local agent planner."""
+
+    plan_summary: str = ""
+    tools: list[str] = Field(default_factory=list)
 
 _HUMAN_CATEGORY_MAP: dict[str, str] = {
     "network_and_connectivity": "Network & Coverage",
@@ -190,6 +224,7 @@ class SpecialistCopilotService:
         *,
         json_schema: dict[str, Any] | None = None,
         num_predict: int = 520,
+        keep_alive: str | int | None = None,
     ) -> str:
         if self.chat_override is not None:
             mode = "brief" if json_schema is not None else "chat"
@@ -198,6 +233,9 @@ class SpecialistCopilotService:
         if not self.enabled:
             raise RuntimeError("Ollama copilot is disabled in this environment.")
 
+        effective_keep_alive: str | int = (
+            keep_alive if keep_alive is not None else (0 if self.low_memory_mode else "2m")
+        )
         attempt_msgs = [dict(m) for m in messages]
         last_clean = ""
         for attempt in range(2):
@@ -206,18 +244,20 @@ class SpecialistCopilotService:
                 "messages": attempt_msgs,
                 "stream": False,
                 "think": False,
-                "keep_alive": 0 if self.low_memory_mode else "2m",
+                "keep_alive": effective_keep_alive,
                 "options": {
-                    "temperature": 0.15 if json_schema is not None else 0.25,
+                    "temperature": 0.15 if json_schema is not None else 0.28,
                     "top_p": 0.9,
                     "num_predict": num_predict,
-                    "num_ctx": 2048,
+                    "num_ctx": 4096,
                     "repeat_penalty": 1.08,
                 },
             }
             if json_schema is not None:
                 req_body["format"] = json_schema
-            with httpx.Client(timeout=max(240.0, self.timeout_s)) as client:
+            with httpx.Client(
+                timeout=httpx.Timeout(connect=10.0, read=max(240.0, self.timeout_s), write=30.0, pool=10.0)
+            ) as client:
                 resp = client.post(f"{self.ollama_url}/api/chat", json=req_body)
                 resp.raise_for_status()
                 raw_content = str((resp.json().get("message") or {}).get("content") or "").strip()
@@ -230,13 +270,53 @@ class SpecialistCopilotService:
                 attempt_msgs.append({"role": "user", "content": LANGUAGE_RETRY_REMINDER})
         return last_clean
 
+    def _release_ollama_vram(self) -> None:
+        """Best-effort unload of the Ollama model when low-memory sequential mode is active."""
+        if not self.low_memory_mode or not self.enabled or self.chat_override is not None:
+            return
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                client.post(
+                    f"{self.ollama_url}/api/chat",
+                    json={"model": self.ollama_model, "messages": [], "keep_alive": 0},
+                )
+        except Exception as exc:
+            logger.debug("Ollama VRAM unload skipped: %s", exc)
+
+    @staticmethod
+    def _collapse_for_strict_template(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Merge multiple system blocks into one and keep valid alternating user/assistant turns."""
+        sys_parts: list[str] = []
+        convo: list[dict[str, Any]] = []
+        for m in messages:
+            role = m.get("role")
+            content = str(m.get("content") or "").strip()
+            if role == "system":
+                if content:
+                    sys_parts.append(content)
+            elif role in ("user", "assistant") and (content or m.get("images")):
+                if convo and convo[-1]["role"] == role:
+                    convo[-1] = {**convo[-1], "content": f"{convo[-1]['content']}\n{content}".strip()}
+                else:
+                    item: dict[str, Any] = {"role": role, "content": content}
+                    if m.get("images"):
+                        item["images"] = m["images"]
+                    convo.append(item)
+        while convo and convo[0]["role"] == "assistant":
+            convo.pop(0)
+        collapsed: list[dict[str, Any]] = []
+        if sys_parts:
+            collapsed.append({"role": "system", "content": "\n\n".join(sys_parts)})
+        collapsed.extend(convo)
+        return collapsed
+
     def _stream_ollama_chat(
         self,
         messages: list[dict[str, Any]],
         *,
-        num_predict: int = 750,
+        num_predict: int = 850,
     ) -> Iterator[str]:
-        """Yield clean text deltas from local Ollama chat stream (or chunked fallback)."""
+        """Yield clean text deltas from local Ollama chat stream (with retry on template errors)."""
         if self.chat_override is not None:
             raw = self.chat_override("chat", messages, False)
             clean = sanitize_ar_en_text(strip_thinking_tags(str(raw or "")))
@@ -251,63 +331,99 @@ class SpecialistCopilotService:
         if not self.enabled:
             raise RuntimeError("Ollama copilot is disabled in this environment.")
 
-        req_body: dict[str, Any] = {
-            "model": self.ollama_model,
-            "messages": [dict(m) for m in messages],
-            "stream": True,
-            "think": False,
-            "keep_alive": 0 if self.low_memory_mode else "2m",
-            "options": {
-                "temperature": 0.22,
-                "top_p": 0.9,
-                "num_predict": num_predict,
-                "num_ctx": 3072,
-                "repeat_penalty": 1.08,
-            },
-        }
-        in_think = False
-        pending = ""
-        with httpx.Client(timeout=self.timeout_s) as client:
-            with client.stream("POST", f"{self.ollama_url}/api/chat", json=req_body) as resp:
-                resp.raise_for_status()
-                for line in resp.iter_lines():
-                    if not line:
-                        continue
-                    try:
-                        chunk_obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    delta = str((chunk_obj.get("message") or {}).get("content") or "")
-                    if delta:
-                        pending += delta
-                        if not in_think and "<think" in pending.lower():
-                            in_think = True
-                        if in_think:
-                            lower = pending.lower()
-                            end_idx = max(lower.find("</think>"), lower.find("</thinking>"), lower.find("</thought>"))
-                            if end_idx != -1:
-                                gt = pending.find(">", end_idx)
-                                pending = pending[gt + 1 :] if gt != -1 else ""
-                                in_think = False
-                            else:
+        candidate_payloads = [
+            [dict(m) for m in messages],
+            self._collapse_for_strict_template(messages),
+        ]
+        stream_timeout = httpx.Timeout(connect=10.0, read=max(240.0, self.timeout_s), write=30.0, pool=10.0)
+        last_exc: Exception | None = None
+
+        for attempt_idx, attempt_messages in enumerate(candidate_payloads):
+            req_body: dict[str, Any] = {
+                "model": self.ollama_model,
+                "messages": attempt_messages,
+                "stream": True,
+                "think": False,
+                "keep_alive": 0 if self.low_memory_mode else "2m",
+                "options": {
+                    "temperature": 0.3,
+                    "top_p": 0.9,
+                    "num_predict": num_predict,
+                    "num_ctx": 4096,
+                    "repeat_penalty": 1.08,
+                },
+            }
+            in_think = False
+            pending = ""
+            emitted_any = False
+            try:
+                with httpx.Client(timeout=stream_timeout) as client:
+                    with client.stream("POST", f"{self.ollama_url}/api/chat", json=req_body) as resp:
+                        if resp.status_code >= 400:
+                            err_body = resp.read().decode("utf-8", "ignore")[:300]
+                            logger.warning(
+                                "Ollama stream attempt %d returned HTTP %s: %s",
+                                attempt_idx + 1,
+                                resp.status_code,
+                                err_body,
+                            )
+                            resp.raise_for_status()
+                        for line in resp.iter_lines():
+                            if not line:
                                 continue
-                        # Emit everything except any partial '<' tail or forbidden script
-                        if "<" in pending:
-                            safe_prefix, pending = pending.split("<", 1)
-                            pending = "<" + pending
-                        else:
-                            safe_prefix, pending = pending, ""
-                        cleaned = sanitize_ar_en_text(safe_prefix) if has_forbidden_script(safe_prefix) else safe_prefix
-                        if cleaned:
-                            yield cleaned
-                    if chunk_obj.get("done"):
-                        break
-        if pending and not in_think:
-            cleaned = strip_thinking_tags(pending)
-            if has_forbidden_script(cleaned):
-                cleaned = sanitize_ar_en_text(cleaned)
-            if cleaned:
-                yield cleaned
+                            try:
+                                chunk_obj = json.loads(line)
+                            except ValueError:
+                                continue
+                            delta = str((chunk_obj.get("message") or {}).get("content") or "")
+                            if delta:
+                                pending += delta
+                                if not in_think and "<think" in pending.lower():
+                                    in_think = True
+                                if in_think:
+                                    lower = pending.lower()
+                                    end_idx = max(
+                                        lower.find("</think>"),
+                                        lower.find("</thinking>"),
+                                        lower.find("</thought>"),
+                                    )
+                                    if end_idx != -1:
+                                        gt = pending.find(">", end_idx)
+                                        pending = pending[gt + 1 :] if gt != -1 else ""
+                                        in_think = False
+                                    else:
+                                        continue
+                                if "<" in pending:
+                                    safe_prefix, pending = pending.split("<", 1)
+                                    pending = "<" + pending
+                                else:
+                                    safe_prefix, pending = pending, ""
+                                cleaned = (
+                                    sanitize_ar_en_text(safe_prefix)
+                                    if has_forbidden_script(safe_prefix)
+                                    else safe_prefix
+                                )
+                                if cleaned:
+                                    emitted_any = True
+                                    yield cleaned
+                            if chunk_obj.get("done"):
+                                break
+                if pending and not in_think:
+                    cleaned = strip_thinking_tags(pending)
+                    if has_forbidden_script(cleaned):
+                        cleaned = sanitize_ar_en_text(cleaned)
+                    if cleaned:
+                        yield cleaned
+                return
+            except httpx.HTTPStatusError as exc:
+                last_exc = exc
+                if emitted_any or attempt_idx >= len(candidate_payloads) - 1:
+                    raise
+            except Exception as exc:
+                last_exc = exc
+                raise
+        if last_exc is not None:
+            raise last_exc
 
     @staticmethod
     def _unload_embedder(solution_memory: SolutionMemoryService | None, memory_service: AgentMemoryService | None) -> None:
@@ -937,6 +1053,113 @@ class SpecialistCopilotService:
         return artifacts
 
     @staticmethod
+    def _select_tools_heuristic(
+        *,
+        user_query: str,
+        viewer_role: str,
+        session_ticket_id: str | None,
+    ) -> set[str]:
+        """Fast deterministic tool baseline merged with the LLM planner."""
+        q = (user_query or "").strip()
+        selected: set[str] = {"get_workload_pulse"}
+
+        wants_artifact = _should_generate_artifact(q)
+        if wants_artifact:
+            selected.add("generate_report_file")
+
+        has_uuid = bool(_UUID_RE.search(q))
+        has_short_ref = bool(_SHORT_REF_RE.search(q))
+        wants_ticket = bool(session_ticket_id) or has_uuid or has_short_ref or bool(_TICKET_QUERY_RE.search(q))
+        if wants_ticket:
+            selected.add("get_recent_tickets")
+            if session_ticket_id or has_uuid or has_short_ref or _LATEST_TICKET_RE.search(q):
+                selected.add("trace_ticket_e2e")
+            if viewer_role != "admin":
+                selected.add("search_solution_knowledge")
+
+        if viewer_role == "admin" and (bool(_SYS_PERF_TRIGGER_RE.search(q)) or wants_artifact):
+            selected.add("get_system_performance")
+
+        if viewer_role in ("admin", "supervisor"):
+            wants_emp = bool(_EMP_TRIGGER_RE.search(q))
+            wants_dept = bool(_DEPT_QUERY_RE.search(q)) or wants_artifact
+            if wants_emp:
+                selected.update({"get_workforce_overview", "get_employee_scorecards", "find_employee_metrics"})
+            elif wants_dept or not wants_ticket:
+                selected.add("get_workforce_overview")
+                if viewer_role == "supervisor":
+                    selected.add("get_employee_scorecards")
+        elif session_ticket_id or wants_ticket:
+            selected.add("search_solution_knowledge")
+
+        return selected
+
+    def _plan_agent_tools(
+        self,
+        *,
+        user_query: str,
+        viewer_role: str,
+        session_ticket_id: str | None,
+        has_images: bool,
+    ) -> tuple[set[str], str]:
+        """Use the local LLM to plan which tools fit the user prompt, merged with safety anchors."""
+        baseline = self._select_tools_heuristic(
+            user_query=user_query,
+            viewer_role=viewer_role,
+            session_ticket_id=session_ticket_id,
+        )
+        if not self.enabled or self.chat_override is not None:
+            return baseline, ""
+
+        role_tools = (
+            "get_recent_tickets, trace_ticket_e2e, get_workload_pulse, get_workforce_overview, "
+            "get_employee_scorecards, find_employee_metrics, get_system_performance, generate_report_file"
+            if viewer_role == "admin"
+            else "get_recent_tickets, trace_ticket_e2e, get_workload_pulse, get_workforce_overview, "
+            "get_employee_scorecards, find_employee_metrics, search_solution_knowledge, generate_report_file"
+            if viewer_role == "supervisor"
+            else "get_recent_tickets, trace_ticket_e2e, get_workload_pulse, search_solution_knowledge, generate_report_file"
+        )
+        planner_msgs = [
+            {
+                "role": "system",
+                "content": (
+                    "Pick ONLY the tools needed to answer the user's message cleanly. "
+                    f"Available tools: {role_tools}. "
+                    "Use get_recent_tickets + trace_ticket_e2e when asking about latest/recent/follow-up/specific tickets. "
+                    "Use get_workforce_overview only when asking about departments/team/SLA performance. "
+                    "Respond strictly with JSON matching the schema: "
+                    '{"plan_summary":"short 4-8 word phrase in the SAME language as the user query (Egyptian Arabic if Arabic, English if English)","tools":["..."]}.'
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"role={viewer_role}; ticket_chat={bool(session_ticket_id)}; "
+                    f"has_images={has_images}; query={user_query}"
+                ),
+            },
+        ]
+        try:
+            raw = self._call_ollama_chat(
+                planner_msgs,
+                json_schema=_AgentToolPlan.model_json_schema(),
+                num_predict=110,
+                keep_alive="90s",
+            )
+            plan = _AgentToolPlan.model_validate(_extract_json_dict(raw))
+            llm_tools = {t for t in plan.tools if t in _PLANNER_TOOLS}
+            if viewer_role != "admin":
+                llm_tools.discard("get_system_performance")
+            if viewer_role == "agent":
+                llm_tools -= {"get_workforce_overview", "get_employee_scorecards", "find_employee_metrics"}
+            combined = baseline | llm_tools
+            return combined, sanitize_ar_en_text(plan.plan_summary)[:120]
+        except Exception as exc:
+            logger.debug("Agent planner fallback to deterministic tool router: %s", exc)
+            return baseline, ""
+
+    @staticmethod
     def _fallback_chat_reply(
         *,
         user_query: str,
@@ -946,6 +1169,8 @@ class SpecialistCopilotService:
         lang = _detect_user_lang(user_query)
         pulse = context.get("workload_pulse") or {}
         trace = context.get("ticket_e2e_trace")
+        routing_snap = context.get("latest_ticket_routing_snapshot")
+        recent_tickets = context.get("recent_tickets") or []
         wf = context.get("workforce_overview")
         sys_perf = context.get("system_performance")
         matched_emps = context.get("matched_employees") or []
@@ -954,6 +1179,69 @@ class SpecialistCopilotService:
         antipatterns = list(kb.get("antipatterns") or [])
 
         lines: list[str] = []
+
+        if trace is not None:
+            calls = trace.get("callback_calls") or []
+            short_id = str(trace.get("ticket_id", ""))[:8].upper()
+            if lang == "ar":
+                lines.append(f"**تفاصيل التذكرة #{short_id}:**")
+                lines.append(
+                    f"- **الحالة:** {trace.get('status')} | **التصنيف:** {trace.get('complaint_category')} | **المكالمات:** {len(calls)}"
+                )
+                if trace.get("assigned_agent_name"):
+                    lines.append(f"- **الموظف المسؤول:** {trace['assigned_agent_name']}")
+                if trace.get("summary"):
+                    lines.append(f"- **الملخص:** {trace['summary']}")
+                if calls:
+                    last_call = calls[-1]
+                    lines.append(
+                        f"- **آخر مكالمة (#{last_call.get('attempt_number')} - {last_call.get('outcome')}):** "
+                        f"{last_call.get('report_summary') or last_call.get('specialist_note') or 'متسجلة وجاهزة.'}"
+                    )
+            else:
+                lines.append(f"**Ticket Details #{short_id}:**")
+                lines.append(
+                    f"- **Status:** {trace.get('status')} | **Category:** {trace.get('complaint_category')} | **Callbacks:** {len(calls)}"
+                )
+                if trace.get("assigned_agent_name"):
+                    lines.append(f"- **Assigned Specialist:** {trace['assigned_agent_name']}")
+                if trace.get("summary"):
+                    lines.append(f"- **Summary:** {trace['summary']}")
+                if calls:
+                    last_call = calls[-1]
+                    lines.append(
+                        f"- **Latest Call (#{last_call.get('attempt_number')} - {last_call.get('outcome')}):** "
+                        f"{last_call.get('report_summary') or last_call.get('specialist_note') or 'Recorded.'}"
+                    )
+        elif routing_snap is not None:
+            if lang == "ar":
+                lines.append(f"**متابعة التذكرة {routing_snap.get('ticket_ref')}:**")
+                lines.append(
+                    f"- **القسم:** {routing_snap.get('department') or '-'} | **المسؤول:** {routing_snap.get('assigned_agent_name') or 'لم يتم التعيين'}"
+                )
+                lines.append(
+                    f"- **الحالة:** {routing_snap.get('status')} | **الأولوية:** {routing_snap.get('queue_priority')} | **SLA متأخرة:** {'نعم' if routing_snap.get('sla_is_overdue') else 'لا'}"
+                )
+                if routing_snap.get("summary"):
+                    lines.append(f"- **ملخص الشكوى:** {routing_snap['summary']}")
+            else:
+                lines.append(f"**Ticket Follow-Up {routing_snap.get('ticket_ref')}:**")
+                lines.append(
+                    f"- **Department:** {routing_snap.get('department') or '-'} | **Owner:** {routing_snap.get('assigned_agent_name') or 'Unassigned'}"
+                )
+                lines.append(
+                    f"- **Status:** {routing_snap.get('status')} | **Priority:** {routing_snap.get('queue_priority')} | **Overdue SLA:** {'Yes' if routing_snap.get('sla_is_overdue') else 'No'}"
+                )
+                if routing_snap.get("summary"):
+                    lines.append(f"- **Summary:** {routing_snap['summary']}")
+        elif recent_tickets:
+            lines.append("**أحدث التذاكر الواصلة:**" if lang == "ar" else "**Latest Arrived Tickets:**")
+            for tk in recent_tickets[:5]:
+                owner = tk.get("assigned_agent_name") or ("غير معين" if lang == "ar" else "Unassigned")
+                lines.append(
+                    f"- **{tk.get('ticket_ref')}** ({tk.get('department') or tk.get('complaint_category')}) "
+                    f"- {tk.get('status')} - {owner}: {tk.get('summary') or '-'}"
+                )
 
         if sys_perf is not None and not matched_emps:
             e2e = round(float(sys_perf.get("end_to_end_success_rate", 1.0)) * 100.0, 1)
@@ -988,7 +1276,7 @@ class SpecialistCopilotService:
                     lines.append(
                         f"- **Overdue:** {emp.get('overdue_tickets_count', 0)} | **Score:** {emp.get('performance_score') or '-'}% ({emp.get('rating_grade')})"
                     )
-        elif wf is not None and trace is None:
+        elif wf is not None and not lines:
             if lang == "ar":
                 lines.append("**ملخص أداء الأقسام والفرق:**")
                 lines.append(
@@ -1014,36 +1302,6 @@ class SpecialistCopilotService:
                     sla_pct = round(float(d.get("sla_compliance_rate") or 0.0) * 100.0, 1)
                     lines.append(
                         f"- **{d.get('name_en')}:** {d.get('open_tickets', 0)} open, {d.get('overdue_count', 0)} overdue, SLA {sla_pct}%"
-                    )
-
-        if trace is not None:
-            calls = trace.get("callback_calls") or []
-            short_id = str(trace.get("ticket_id", ""))[:8].upper()
-            if lang == "ar":
-                lines.append(f"**تفاصيل الحالة #{short_id}:**")
-                lines.append(
-                    f"- **الحالة:** {trace.get('status')} | **التصنيف:** {trace.get('complaint_category')} | **المكالمات:** {len(calls)}"
-                )
-                if trace.get("summary"):
-                    lines.append(f"- **الشكوى:** {trace['summary']}")
-                if calls:
-                    last_call = calls[-1]
-                    lines.append(
-                        f"- **آخر مكالمة (#{last_call.get('attempt_number')} - {last_call.get('outcome')}):** "
-                        f"{last_call.get('report_summary') or last_call.get('specialist_note') or 'متسجلة وجاهزة.'}"
-                    )
-            else:
-                lines.append(f"**Case Details #{short_id}:**")
-                lines.append(
-                    f"- **Status:** {trace.get('status')} | **Category:** {trace.get('complaint_category')} | **Callbacks:** {len(calls)}"
-                )
-                if trace.get("summary"):
-                    lines.append(f"- **Summary:** {trace['summary']}")
-                if calls:
-                    last_call = calls[-1]
-                    lines.append(
-                        f"- **Latest Call (#{last_call.get('attempt_number')} - {last_call.get('outcome')}):** "
-                        f"{last_call.get('report_summary') or last_call.get('specialist_note') or 'Recorded.'}"
                     )
 
         if playbooks:
@@ -1145,29 +1403,38 @@ class SpecialistCopilotService:
         dept_filter = viewer_department_id if viewer_role == "supervisor" else None
         persona = resolve_agent_persona(role=viewer_role)
 
-        # Step 1: Planning & intent understanding
+        # Step 1: Agentic planning & dynamic tool selection
         s1_t = time.perf_counter()
         s1 = {
             "id": "plan",
             "kind": "thinking",
-            "title": ("تحليل الطلب وتحديد الأدوات المطلوبة" if is_ar_q else "Analyzing request and selecting tools"),
+            "title": ("تحليل الطلب وتحديد الأدوات المناسبة" if is_ar_q else "Analyzing request and choosing tools"),
             "detail": "",
             "status": "running",
             "duration_ms": 0,
         }
         yield {"type": "step_start", "step": s1}
 
-        wants_artifact = _should_generate_artifact(clean_content)
-        wants_sys_perf = viewer_role == "admin" and (
-            bool(_SYS_PERF_TRIGGER_RE.search(clean_content)) or wants_artifact
+        selected_tools, plan_note = self._plan_agent_tools(
+            user_query=clean_content,
+            viewer_role=viewer_role,
+            session_ticket_id=session.ticket_id,
+            has_images=bool(images),
         )
+        wants_artifact = "generate_report_file" in selected_tools or _should_generate_artifact(clean_content)
+        wants_sys_perf = viewer_role == "admin" and ("get_system_performance" in selected_tools)
         wants_emp = viewer_role in ("admin", "supervisor") and (
-            bool(_EMP_TRIGGER_RE.search(clean_content)) or viewer_role == "supervisor"
+            "find_employee_metrics" in selected_tools or bool(_EMP_TRIGGER_RE.search(clean_content))
         )
+        wants_workforce = viewer_role in ("admin", "supervisor") and (
+            "get_workforce_overview" in selected_tools or wants_emp or wants_artifact
+        )
+        wants_employee_rows = "get_employee_scorecards" in selected_tools or wants_emp or wants_artifact
 
         s1_done = {
             **s1,
             "status": "done",
+            "detail": plan_note or ", ".join(sorted(selected_tools)[:4]),
             "duration_ms": max(1, round((time.perf_counter() - s1_t) * 1000)),
         }
         steps_trace.append(s1_done)
@@ -1213,8 +1480,59 @@ class SpecialistCopilotService:
         steps_trace.append(s2_done)
         yield {"type": "step_done", "step": s2_done}
 
-        # Step 3 (Admin / Supervisor): Workforce & department metrics
-        if viewer_role in ("admin", "supervisor"):
+        # Step 2b: Recent arrived tickets lookup when asked about latest/recent/numbered tickets
+        recent_tickets: list[dict[str, Any]] = []
+        short_ref_match = _SHORT_REF_RE.search(clean_content)
+        short_ref_arg = short_ref_match.group(1) if short_ref_match else None
+        if "get_recent_tickets" in selected_tools or short_ref_arg is not None:
+            rt_t = time.perf_counter()
+            rt_step = {
+                "id": "recent_tickets",
+                "kind": "tool",
+                "title": ("جلب أحدث التذاكر الواصلة" if is_ar_q else "Fetching latest arrived tickets"),
+                "detail": "list_recent_tickets",
+                "status": "running",
+                "duration_ms": 0,
+            }
+            yield {"type": "step_start", "step": rt_step}
+            recent_tickets = self.tools.list_recent_tickets(
+                db,
+                organization_id=session.organization_id,
+                limit=5,
+                urgent_only=("urgent" in clean_content.lower() or "عاجل" in clean_content or "حرجة" in clean_content),
+                overdue_only=("overdue" in clean_content.lower() or "متأخر" in clean_content),
+                short_ref=short_ref_arg,
+                viewer_agent_id=viewer_agent_id if viewer_role == "agent" else None,
+                viewer_department_id=dept_filter,
+            )
+            if short_ref_arg and not recent_tickets:
+                recent_tickets = self.tools.list_recent_tickets(
+                    db,
+                    organization_id=session.organization_id,
+                    limit=5,
+                    viewer_agent_id=viewer_agent_id if viewer_role == "agent" else None,
+                    viewer_department_id=dept_filter,
+                )
+            context["recent_tickets"] = recent_tickets
+            rt_done = {
+                **rt_step,
+                "status": "done",
+                "detail": (
+                    f"{len(recent_tickets)} تذاكر (الأحدث {recent_tickets[0]['ticket_ref']})"
+                    if recent_tickets and is_ar_q
+                    else (
+                        f"{len(recent_tickets)} ticket(s), newest {recent_tickets[0]['ticket_ref']}"
+                        if recent_tickets
+                        else ("لا توجد تذاكر مطابقة" if is_ar_q else "0 matching tickets")
+                    )
+                ),
+                "duration_ms": max(1, round((time.perf_counter() - rt_t) * 1000)),
+            }
+            steps_trace.append(rt_done)
+            yield {"type": "step_done", "step": rt_done}
+
+        # Step 3 (Admin / Supervisor): Selective department & employee KPIs
+        if wants_workforce:
             s3_t = time.perf_counter()
             s3 = {
                 "id": "workforce",
@@ -1230,7 +1548,7 @@ class SpecialistCopilotService:
                 organization_id=session.organization_id,
                 department_id=dept_filter,
             )
-            context["workforce_overview"] = {
+            wf_payload: dict[str, Any] = {
                 "scope": full_wf["scope"],
                 "department_count": full_wf["department_count"],
                 "employee_count": full_wf["employee_count"],
@@ -1252,7 +1570,9 @@ class SpecialistCopilotService:
                     }
                     for d in full_wf["departments"]
                 ],
-                "employees": [
+            }
+            if wants_employee_rows:
+                wf_payload["employees"] = [
                     {
                         "employee_code": e["employee_code"],
                         "name": e["name"],
@@ -1268,8 +1588,8 @@ class SpecialistCopilotService:
                         "rating_grade": e["rating_grade"],
                     }
                     for e in full_wf["employees"]
-                ],
-            }
+                ]
+            context["workforce_overview"] = wf_payload
             s3_done = {
                 **s3,
                 "status": "done",
@@ -1355,67 +1675,106 @@ class SpecialistCopilotService:
             steps_trace.append(s4_done)
             yield {"type": "step_done", "step": s4_done}
 
-        # Step 5 (Specialist / Ticket side chat): E2E trace + Vector Solution Memory
+        # Step 5: Ticket E2E trace / routing snapshot + Vector Solution Memory (when relevant)
         target_ticket_id = session.ticket_id
-        if target_ticket_id is None and viewer_role != "admin":
+        if target_ticket_id is None:
             match = _UUID_RE.search(clean_content)
             if match:
                 cand_id = match.group(0)
-                call_hit = self.tools.get_callback_call_details(
-                    db,
-                    organization_id=session.organization_id,
-                    call_id=cand_id,
-                    viewer_agent_id=viewer_agent_id,
-                    viewer_department_id=dept_filter,
-                )
-                if call_hit is not None:
-                    context["inspected_callback_call"] = call_hit
-                    target_ticket_id = str(call_hit["ticket_id"])
+                if viewer_role != "admin":
+                    call_hit = self.tools.get_callback_call_details(
+                        db,
+                        organization_id=session.organization_id,
+                        call_id=cand_id,
+                        viewer_agent_id=viewer_agent_id if viewer_role == "agent" else None,
+                        viewer_department_id=dept_filter,
+                    )
+                    if call_hit is not None:
+                        context["inspected_callback_call"] = call_hit
+                        target_ticket_id = str(call_hit["ticket_id"])
+                    else:
+                        target_ticket_id = cand_id
                 else:
                     target_ticket_id = cand_id
+            elif recent_tickets and ("trace_ticket_e2e" in selected_tools or short_ref_arg is not None):
+                target_ticket_id = str(recent_tickets[0]["ticket_id"])
 
         category_hint: str | None = None
-        if target_ticket_id is not None and viewer_role != "admin":
+        if target_ticket_id is not None:
             st_t = time.perf_counter()
             st_step = {
                 "id": "ticket_trace",
                 "kind": "tool",
-                "title": ("مراجعة مسار التذكرة وسجل المكالمات" if is_ar_q else "Tracing ticket timeline and callback logs"),
-                "detail": f"trace_ticket_e2e #{target_ticket_id[:8]}",
+                "title": (
+                    ("فحص حالة توجيه التذكرة والموعد" if viewer_role == "admin" else "مراجعة مسار التذكرة وسجل المكالمات")
+                    if is_ar_q
+                    else (
+                        "Inspecting ticket routing and SLA status"
+                        if viewer_role == "admin"
+                        else "Tracing ticket timeline and callback logs"
+                    )
+                ),
+                "detail": f"trace_ticket_e2e #{target_ticket_id[:4].upper()}",
                 "status": "running",
                 "duration_ms": 0,
             }
             yield {"type": "step_start", "step": st_step}
-            trace = self.tools.trace_ticket_e2e(
-                db,
-                organization_id=session.organization_id,
-                ticket_id=target_ticket_id,
-                viewer_agent_id=viewer_agent_id,
-                viewer_department_id=dept_filter,
-            )
-            if trace is not None:
-                context["ticket_e2e_trace"] = trace
-                category_hint = trace.get("complaint_category")
-                citations.append(
-                    {
-                        "type": "ticket_trace",
-                        "source_ticket_id": target_ticket_id,
-                        "label": f"Ticket #{target_ticket_id[:8]} ({trace.get('status')})",
-                    }
+            if viewer_role == "admin":
+                matched_recent = next((r for r in recent_tickets if r["ticket_id"] == target_ticket_id), None)
+                if matched_recent is None:
+                    exact_hits = self.tools.list_recent_tickets(
+                        db,
+                        organization_id=session.organization_id,
+                        limit=1,
+                        short_ref=target_ticket_id[:8],
+                    )
+                    matched_recent = exact_hits[0] if exact_hits else None
+                if matched_recent is not None:
+                    context["latest_ticket_routing_snapshot"] = matched_recent
+                    citations.append(
+                        {
+                            "type": "ticket_trace",
+                            "source_ticket_id": target_ticket_id,
+                            "label": f"Ticket {matched_recent['ticket_ref']} ({matched_recent['status']})",
+                        }
+                    )
+                st_done = {
+                    **st_step,
+                    "status": "done",
+                    "detail": matched_recent.get("status", "checked") if matched_recent else "no matching ticket",
+                    "duration_ms": max(1, round((time.perf_counter() - st_t) * 1000)),
+                }
+            else:
+                trace = self.tools.trace_ticket_e2e(
+                    db,
+                    organization_id=session.organization_id,
+                    ticket_id=target_ticket_id,
+                    viewer_agent_id=viewer_agent_id if viewer_role == "agent" else None,
+                    viewer_department_id=dept_filter,
                 )
-            st_done = {
-                **st_step,
-                "status": "done",
-                "detail": trace.get("status", "checked") if trace else "no matching ticket",
-                "duration_ms": max(1, round((time.perf_counter() - st_t) * 1000)),
-            }
+                if trace is not None:
+                    context["ticket_e2e_trace"] = trace
+                    category_hint = trace.get("complaint_category")
+                    citations.append(
+                        {
+                            "type": "ticket_trace",
+                            "source_ticket_id": target_ticket_id,
+                            "label": f"Ticket #{target_ticket_id[:4].upper()} ({trace.get('status')})",
+                        }
+                    )
+                st_done = {
+                    **st_step,
+                    "status": "done",
+                    "detail": trace.get("status", "checked") if trace else "no matching ticket",
+                    "duration_ms": max(1, round((time.perf_counter() - st_t) * 1000)),
+                }
             steps_trace.append(st_done)
             yield {"type": "step_done", "step": st_done}
 
         if session.brief_json:
             context["prewarmed_brief"] = session.brief_json
 
-        if solution_memory is not None and viewer_role != "admin":
+        if solution_memory is not None and viewer_role != "admin" and "search_solution_knowledge" in selected_tools:
             sk_t = time.perf_counter()
             sk_step = {
                 "id": "solution_kb",
@@ -1532,18 +1891,18 @@ class SpecialistCopilotService:
         system_prompt = build_persona_system_prompt(persona=persona, department=dept, employee=employee)
 
         lang_directive = (
-            "Respond strictly in warm, polite Egyptian telecom Arabic (العامية المصرية المهذبة), zero Fus'ha, zero self-intro, structured cleanly."
+            "Reply directly like a smart Egyptian colleague in polite Egyptian Arabic (العامية المصرية مش الفصحى، زي: أهلاً بحضرتك / وصلت الساعة... / متوجهة لقسم... / المهلة فاتت بـ...). Keep exact department & specialist names and #IDs as returned in context."
             if is_ar_q
-            else "Respond strictly in clear, concise, executive English with clean Markdown bullets/tables and zero self-intro."
+            else "Answer the user's question directly in clear, concise executive English. Keep exact department/specialist names and #IDs from context."
         )
         ctx_json = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
         llm_messages: list[dict[str, Any]] = [
-            {"role": "system", "content": f"{system_prompt}\n\nTURN_DIRECTIVE: {lang_directive}"},
+            {"role": "system", "content": f"{system_prompt}\n\nTURN_FOCUS: {lang_directive}"},
             {"role": "system", "content": "READ_ONLY_CONTEXT=" + ctx_json},
         ]
         for msg in history_rows[:-1]:
             role = "assistant" if msg.role != "user" else "user"
-            llm_messages.append({"role": role, "content": (msg.content or "")[:1000]})
+            llm_messages.append({"role": role, "content": (msg.content or "")[:800]})
         user_turn: dict[str, Any] = {"role": "user", "content": clean_content}
         clean_images = [img.split(",", 1)[-1].strip() for img in (images or []) if isinstance(img, str) and img.strip()][:2]
         if clean_images:
@@ -1553,7 +1912,7 @@ class SpecialistCopilotService:
         assembled_parts: list[str] = []
         if self.enabled or self.chat_override is not None:
             try:
-                for delta in self._stream_ollama_chat(llm_messages, num_predict=700):
+                for delta in self._stream_ollama_chat(llm_messages, num_predict=850):
                     assembled_parts.append(delta)
                     yield {"type": "token", "delta": delta}
                 reply_text = sanitize_ar_en_text("".join(assembled_parts))
@@ -1561,6 +1920,7 @@ class SpecialistCopilotService:
                     raise ValueError("Empty chat response from Ollama")
             except Exception as exc:
                 logger.warning("Copilot interactive chat fallback for session %s: %s", session.id, exc)
+                self._release_ollama_vram()
                 reply_text = self._fallback_chat_reply(
                     user_query=clean_content,
                     context=context,

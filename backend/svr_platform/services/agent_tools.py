@@ -14,6 +14,7 @@ from ..models import (
     AuditEvent,
     CallbackCall,
     CallbackReport,
+    Department,
     Ticket,
     Voicemail,
 )
@@ -529,3 +530,74 @@ class AgentReadOnlyTools:
             compute_employee_performance(db, organization_id=organization_id, agent=ag)
             for ag in matched[:3]
         ]
+
+    def list_recent_tickets(
+        self,
+        db: Session,
+        *,
+        organization_id: str,
+        limit: int = 5,
+        status_filter: str | None = None,
+        urgent_only: bool = False,
+        overdue_only: bool = False,
+        short_ref: str | None = None,
+        viewer_agent_id: str | None = None,
+        viewer_department_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List recent tickets within the caller's RBAC scope (newest first)."""
+        stmt = select(Ticket).where(Ticket.organization_id == organization_id)
+        if viewer_agent_id is not None:
+            stmt = stmt.where(Ticket.assigned_agent_id == viewer_agent_id)
+        elif viewer_department_id is not None:
+            stmt = stmt.where(Ticket.department_id == viewer_department_id)
+        if status_filter:
+            stmt = stmt.where(Ticket.status == status_filter)
+        if urgent_only:
+            stmt = stmt.where(Ticket.complaint_urgency.in_(["critical", "high"]))
+        if short_ref:
+            clean_ref = short_ref.strip().lstrip("#").lower()
+            if clean_ref:
+                stmt = stmt.where(Ticket.id.ilike(f"{clean_ref}%"))
+
+        fetch_cap = max(1, min(limit * 4 if overdue_only else limit, 40))
+        rows = list(db.scalars(stmt.order_by(Ticket.created_at.desc()).limit(fetch_cap)).all())
+        if not rows:
+            return []
+
+        dept_ids = {t.department_id for t in rows if t.department_id}
+        agent_ids = {t.assigned_agent_id for t in rows if t.assigned_agent_id}
+        dept_map: dict[str, str] = {}
+        if dept_ids:
+            for d in db.scalars(select(Department).where(Department.id.in_(dept_ids))).all():
+                dept_map[d.id] = d.name_en
+        agent_map: dict[str, str] = {}
+        if agent_ids:
+            for a in db.scalars(select(Agent).where(Agent.id.in_(agent_ids))).all():
+                agent_map[a.id] = a.name
+
+        out: list[dict[str, Any]] = []
+        for t in rows:
+            snap = compute_live_sla_snapshot(t)
+            if overdue_only and not snap.get("sla_is_overdue"):
+                continue
+            out.append(
+                {
+                    "ticket_ref": f"#{t.id[:4].upper()}",
+                    "ticket_id": t.id,
+                    "created_at": self._iso(t.created_at),
+                    "status": t.status,
+                    "complaint_category": t.complaint_category,
+                    "complaint_urgency": t.complaint_urgency,
+                    "queue_priority": t.queue_priority,
+                    "customer_state": t.customer_state,
+                    "department": dept_map.get(t.department_id or "") if t.department_id else None,
+                    "assigned_agent_name": agent_map.get(t.assigned_agent_id or "") if t.assigned_agent_id else None,
+                    "callback_attempts_count": t.callback_attempts_count,
+                    "sla_is_overdue": snap.get("sla_is_overdue"),
+                    "sla_remaining_seconds": snap.get("sla_remaining_seconds"),
+                    "summary": (t.summary or t.customer_request or t.transcript or "")[:160],
+                }
+            )
+            if len(out) >= limit:
+                break
+        return out
