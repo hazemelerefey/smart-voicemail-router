@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seed 99 MARBERTv2 ONNX INT8 vs PyTorch FP32 macro-F1</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #ffffff;
+      --color-ink: #101418;
+      --color-muted: #4a5560;
+      --color-accent: #01494f;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .frame { max-width: 1000px; width: 100%; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.4rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.4rem, 2vw + 0.6rem, 1.9rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.25rem;
+    }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Bar Chart · SVR System Validation Evidence</p>
+    <h1>Seed 99 MARBERTv2 ONNX INT8 vs PyTorch FP32 macro-F1</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-f1-title fig-f1-desc">
+        <title id="fig-f1-title">Seed 99 MARBERTv2 ONNX INT8 vs PyTorch FP32 macro-F1</title>
+        <desc id="fig-f1-desc">Grouped vertical bar chart starting at zero showing deployed ONNX INT8 and PyTorch FP32 validation macro-F1 scores clearing all four AI9 release gates.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4a5560"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#01494f"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#006875"/>
+          </marker>
+          <marker id="arrow-alert" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c81d20"/>
+          </marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#ffffff"/>
+        <text transform="rotate(-90 24 220)" x="24" y="220" fill="#4a5560" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em" text-anchor="middle">VALIDATION MACRO-F1</text>
+        <line x1="88" y1="328" x2="960" y2="328" stroke="rgba(16,20,24,0.08)" stroke-width="0.8"/>
+        <text x="80" y="331" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0.20</text>
+        <line x1="88" y1="256" x2="960" y2="256" stroke="rgba(16,20,24,0.08)" stroke-width="0.8"/>
+        <text x="80" y="259" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0.40</text>
+        <line x1="88" y1="184" x2="960" y2="184" stroke="rgba(16,20,24,0.08)" stroke-width="0.8"/>
+        <text x="80" y="187" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0.60</text>
+        <line x1="88" y1="112" x2="960" y2="112" stroke="rgba(16,20,24,0.08)" stroke-width="0.8"/>
+        <text x="80" y="115" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0.80</text>
+        <line x1="88" y1="40" x2="960" y2="40" stroke="rgba(16,20,24,0.08)" stroke-width="0.8"/>
+        <text x="80" y="43" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">1.00</text>
+        <text x="80" y="403" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0.00</text>
+        <line x1="88" y1="40" x2="88" y2="400" stroke="rgba(16,20,24,0.30)" stroke-width="1"/>
+        <line x1="88" y1="400" x2="960" y2="400" stroke="rgba(16,20,24,0.30)" stroke-width="1"/>
+        <rect x="136" y="118" width="64" height="282" fill="#ffffff"/>
+        <rect x="136" y="118" width="64" height="282" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <text x="168" y="110" fill="#01494f" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7847</text>
+        <rect x="212" y="115" width="64" height="285" fill="#ffffff"/>
+        <rect x="212" y="115" width="64" height="285" fill="rgba(74,85,96,0.14)" stroke="#4a5560" stroke-width="1"/>
+        <text x="244" y="107" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7903</text>
+        <line x1="128" y1="130" x2="284" y2="130" stroke="#c81d20" stroke-width="1.4" stroke-dasharray="4,3"/>
+        <text x="288" y="133" fill="#c81d20" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">0.75</text>
+        <text x="206" y="422" fill="#101418" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Complaint Category</text>
+        <text x="206" y="438" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">11 classes · 1,003 rows</text>
+        <rect x="348" y="146" width="64" height="254" fill="#ffffff"/>
+        <rect x="348" y="146" width="64" height="254" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <text x="380" y="138" fill="#01494f" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7055</text>
+        <rect x="424" y="141" width="64" height="259" fill="#ffffff"/>
+        <rect x="424" y="141" width="64" height="259" fill="rgba(74,85,96,0.14)" stroke="#4a5560" stroke-width="1"/>
+        <text x="456" y="133" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7196</text>
+        <line x1="340" y1="148" x2="496" y2="148" stroke="#c81d20" stroke-width="1.4" stroke-dasharray="4,3"/>
+        <text x="500" y="151" fill="#c81d20" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">0.70</text>
+        <text x="418" y="422" fill="#101418" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Complaint Urgency</text>
+        <text x="418" y="438" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3 classes · 1,003 rows</text>
+        <rect x="560" y="130" width="64" height="270" fill="#ffffff"/>
+        <rect x="560" y="130" width="64" height="270" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <text x="592" y="122" fill="#01494f" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7487</text>
+        <rect x="636" y="130" width="64" height="270" fill="#ffffff"/>
+        <rect x="636" y="130" width="64" height="270" fill="rgba(74,85,96,0.14)" stroke="#4a5560" stroke-width="1"/>
+        <text x="668" y="122" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7505</text>
+        <line x1="552" y1="148" x2="708" y2="148" stroke="#c81d20" stroke-width="1.4" stroke-dasharray="4,3"/>
+        <text x="712" y="151" fill="#c81d20" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">0.70</text>
+        <text x="630" y="422" fill="#101418" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Customer State</text>
+        <text x="630" y="438" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">4 scored · 1,002 rows</text>
+        <rect x="772" y="70" width="64" height="330" fill="#ffffff"/>
+        <rect x="772" y="70" width="64" height="330" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <text x="804" y="62" fill="#01494f" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.9162</text>
+        <rect x="848" y="70" width="64" height="330" fill="#ffffff"/>
+        <rect x="848" y="70" width="64" height="330" fill="rgba(74,85,96,0.14)" stroke="#4a5560" stroke-width="1"/>
+        <text x="880" y="62" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.9162</text>
+        <line x1="764" y1="112" x2="920" y2="112" stroke="#c81d20" stroke-width="1.4" stroke-dasharray="4,3"/>
+        <text x="924" y="115" fill="#c81d20" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">0.80</text>
+        <text x="842" y="422" fill="#101418" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Churn Risk (n=7 pos)</text>
+        <text x="842" y="438" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Only 7 at_risk in val</text>
+        <line x1="40" y1="456" x2="960" y2="456" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="40" y="476" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="116" y="467" width="12" height="12" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <text x="136" y="477" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">Deployed ONNX INT8 (seed 99)</text>
+        <rect x="336" y="467" width="12" height="12" fill="rgba(74,85,96,0.14)" stroke="#4a5560" stroke-width="1"/>
+        <text x="356" y="477" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">PyTorch FP32 (seed 99)</text>
+        <line x1="536" y1="473" x2="564" y2="473" stroke="#c81d20" stroke-width="1.4" stroke-dasharray="4,3"/>
+        <text x="572" y="477" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">AI9 minimum gate</text>
+        <text x="960" y="477" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">Y-AXIS STARTS AT 0.00 · CLEAN VAL SPLIT</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
