@@ -143,3 +143,12 @@ Thumbs.db
 # Local agent/scratch files
 .unlazy/
 scratch/
+
+# Local reference docs and agent scratch handoff notes
+doc reference/
+ai slopes design guidlines/
+.unslop/
+AZZAR-HANDOFF.md
+azzar-handoff-to-antigravity.md
+antigravity-cohere-stt-fix-brief.md
+antigravity-skills-package.md

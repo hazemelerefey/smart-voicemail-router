@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Six-layer self-hosted telecom operations architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #ffffff;
+      --color-ink: #101418;
+      --color-muted: #4a5560;
+      --color-accent: #01494f;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .frame { max-width: 1000px; width: 100%; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.4rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.4rem, 2vw + 0.6rem, 1.9rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.25rem;
+    }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Layer Stack · SVR System v4.0</p>
+    <h1>Six-layer self-hosted telecom operations architecture</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-architecture-title fig-architecture-desc">
+        <title id="fig-architecture-title">Six-layer self-hosted telecom operations architecture</title>
+        <desc id="fig-architecture-desc">Six stacked infrastructure, memory, intelligence, workflow, workspace, and human role layers executing strictly on the operator host.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4a5560"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#01494f"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#006875"/>
+          </marker>
+          <marker id="arrow-alert" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c81d20"/>
+          </marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#ffffff"/>
+        <line x1="76" y1="428" x2="76" y2="68" stroke="#4a5560" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="76" y="452" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.10em">LOCAL STACK</text>
+        <rect x="148" y="36" width="812" height="420" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1"/>
+        <text x="172" y="75" fill="#54616d" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L6 · PEOPLE</text>
+        <text x="344" y="76" fill="#101418" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Operations & Care Roles</text>
+        <text x="936" y="75" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">Admin (1) · Supervisors (4) · Specialists (20)</text>
+        <rect x="149" y="106" width="810" height="70" fill="#f4f7f8"/>
+        <line x1="148" y1="106" x2="960" y2="106" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="172" y="145" fill="#54616d" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L5 · EXPERIENCE</text>
+        <text x="344" y="146" fill="#101418" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Role-Aware Web Workspace</text>
+        <text x="936" y="145" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">React 19 · EN/AR RTL · Live Queue WS · Care Colleague</text>
+        <line x1="148" y1="176" x2="960" y2="176" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="172" y="215" fill="#54616d" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L4 · WORKFLOW</text>
+        <text x="344" y="216" fill="#101418" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Orchestration & SLA Engine</text>
+        <text x="936" y="215" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">6-Station Pipeline · Priority Rules · Callback Studio</text>
+        <rect x="149" y="246" width="810" height="70" fill="rgba(1,73,79,0.08)"/>
+        <line x1="148" y1="246" x2="960" y2="246" stroke="#01494f" stroke-width="1.2"/>
+        <line x1="148" y1="316" x2="960" y2="316" stroke="#01494f" stroke-width="1.2"/>
+        <line x1="148" y1="246" x2="960" y2="246" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="172" y="285" fill="#01494f" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L3 · INTELLIGENCE</text>
+        <text x="344" y="286" fill="#01494f" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Local Multimodal AI Stack</text>
+        <text x="936" y="285" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">Cohere ASR INT8 · 4x MARBERTv2 ONNX · Gemma 3 4B</text>
+        <line x1="148" y1="316" x2="960" y2="316" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="172" y="355" fill="#54616d" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L2 · MEMORY</text>
+        <text x="344" y="356" fill="#101418" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Five-Layer Store & Vault</text>
+        <text x="936" y="355" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">PostgreSQL pgvector HNSW · Redis 7 · Fernet Audio</text>
+        <rect x="149" y="386" width="810" height="70" fill="#f4f7f8"/>
+        <line x1="148" y1="386" x2="960" y2="386" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="172" y="425" fill="#54616d" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">L1 · RUNTIME</text>
+        <text x="344" y="426" fill="#101418" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Self-Hosted Infrastructure</text>
+        <text x="936" y="425" fill="#4a5560" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">Ollama Loopback · Docker Compose · 6 GB GPU Profile</text>
+        <line x1="40" y1="484" x2="960" y2="484" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="40" y="504" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">BOUNDARY</text>
+        <text x="128" y="504" fill="#101418" font-size="9" font-family="'Geist', system-ui, sans-serif">Every layer runs inside the operator perimeter. OLLAMA_URL is locked to loopback or internal Docker network.</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

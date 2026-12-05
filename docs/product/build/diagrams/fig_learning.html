@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Self-improving memory from resolved and follow-up callbacks</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #ffffff;
+      --color-ink: #101418;
+      --color-muted: #4a5560;
+      --color-accent: #01494f;
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .frame { max-width: 1040px; width: 100%; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.4rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.4rem, 2vw + 0.6rem, 1.9rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.25rem;
+    }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1040px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Closed Feedback Loop · SVR System v4.0</p>
+    <h1>Self-improving memory from resolved and follow-up callbacks</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1040 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-learning-title fig-learning-desc">
+        <title id="fig-learning-title">Self-improving memory from resolved and follow-up callbacks</title>
+        <desc id="fig-learning-desc">Finished callbacks are diarized, transcribed, and analyzed into solved playbooks or failure anti-patterns inside pgvector solution memory to brief future specialists.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4a5560"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#01494f"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#006875"/>
+          </marker>
+          <marker id="arrow-alert" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c81d20"/>
+          </marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#ffffff"/>
+        <line x1="296" y1="74" x2="412" y2="74" stroke="#4a5560" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="628" y1="74" x2="744" y2="74" stroke="#4a5560" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="852" y1="112" x2="852" y2="176" stroke="#01494f" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <path d="M 876,252 V 280 Q 876,288 868,288 H 696 Q 688,288 688,296 V 320" fill="none" stroke="#01494f" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="738" y="296" width="84" height="12" rx="2" fill="#ffffff"/>
+        <text x="780" y="305" fill="#01494f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RESOLVED CALL</text>
+        <path d="M 828,252 V 260 Q 828,268 820,268 H 564 a 8,8 0 0,1 -16,0 H 360 Q 352,268 352,276 V 320" fill="none" stroke="#c81d20" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-alert)"/>
+        <rect x="642" y="248" width="88" height="12" rx="2" fill="#ffffff"/>
+        <text x="686" y="257" fill="#c81d20" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FOLLOW-UP CALL</text>
+        <path d="M 628,320 V 308 Q 628,300 620,300 H 564 Q 556,300 556,292 V 252" fill="none" stroke="#01494f" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <path d="M 416,320 V 308 Q 416,300 424,300 H 476 Q 484,300 484,292 V 252" fill="none" stroke="#c81d20" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-alert)"/>
+        <line x1="412" y1="214" x2="296" y2="214" stroke="#006875" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="304" y="194" width="100" height="12" rx="2" fill="#ffffff"/>
+        <text x="354" y="203" fill="#006875" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VECTOR RETRIEVAL</text>
+        <line x1="188" y1="176" x2="188" y2="112" stroke="#4a5560" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="156" y="138" width="64" height="12" rx="2" fill="#ffffff"/>
+        <text x="188" y="147" fill="#54616d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NEXT CALL</text>
+        <rect x="80" y="36" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="80" y="36" width="216" height="76" rx="6" fill="#ffffff" stroke="#101418" stroke-width="1"/>
+        <rect x="88" y="42" width="52" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="114" y="51" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STEP 01</text>
+        <text x="188" y="78" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Callback Recorded</text>
+        <text x="188" y="94" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Wav capture <= 600s · encrypted</text>
+        <rect x="412" y="36" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="412" y="36" width="216" height="76" rx="6" fill="#ffffff" stroke="#101418" stroke-width="1"/>
+        <rect x="420" y="42" width="52" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="446" y="51" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STEP 02</text>
+        <text x="520" y="78" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Speaker Diarization</text>
+        <text x="520" y="94" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Silero VAD + 56-dim MFCC CPU</text>
+        <rect x="744" y="36" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="744" y="36" width="216" height="76" rx="6" fill="#ffffff" stroke="#101418" stroke-width="1"/>
+        <rect x="752" y="42" width="52" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="778" y="51" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STEP 03</text>
+        <text x="852" y="78" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Turn Transcription</text>
+        <text x="852" y="94" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Cohere Arabic ASR INT8</text>
+        <rect x="744" y="176" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="744" y="176" width="216" height="76" rx="6" fill="#ffffff" stroke="#101418" stroke-width="1"/>
+        <rect x="752" y="182" width="52" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="778" y="191" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STEP 04</text>
+        <text x="852" y="218" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Post-Call Analysis</text>
+        <text x="852" y="234" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Gemma 3 4B schema extraction</text>
+        <rect x="412" y="176" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="412" y="176" width="216" height="76" rx="6" fill="rgba(1,73,79,0.08)" stroke="#01494f" stroke-width="1.2"/>
+        <rect x="420" y="182" width="64" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="452" y="191" fill="#01494f" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">MEMORY HUB</text>
+        <text x="520" y="218" fill="#01494f" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Solution Memory</text>
+        <text x="520" y="234" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pgvector HNSW · cos >= 0.86</text>
+        <rect x="80" y="176" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="80" y="176" width="216" height="76" rx="6" fill="#f4f7f8" stroke="#4a5560" stroke-width="1"/>
+        <rect x="88" y="182" width="52" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="114" y="191" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">COPILOT</text>
+        <text x="188" y="218" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Next Ticket Brief</text>
+        <text x="188" y="234" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Care Colleague + anti-patterns</text>
+        <rect x="244" y="320" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="244" y="320" width="216" height="76" rx="6" fill="rgba(200,29,32,0.07)" stroke="#c81d20" stroke-width="1.2"/>
+        <rect x="252" y="326" width="76" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="290" y="335" fill="#c81d20" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ANTI-PATTERN</text>
+        <text x="352" y="362" fill="#c81d20" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Follow-Up Lesson</text>
+        <text x="352" y="378" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Failed steps & what to avoid</text>
+        <rect x="580" y="320" width="216" height="76" rx="6" fill="#ffffff"/>
+        <rect x="580" y="320" width="216" height="76" rx="6" fill="#f4f7f8" stroke="#4a5560" stroke-width="1"/>
+        <rect x="588" y="326" width="56" height="12" rx="2" fill="transparent" stroke="#c5cfd4" stroke-width="0.8"/>
+        <text x="616" y="335" fill="#54616d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PLAYBOOK</text>
+        <text x="688" y="362" fill="#101418" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Resolved Guide</text>
+        <text x="688" y="378" fill="#4a5560" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Winning opening & verified fix</text>
+        <line x1="40" y1="436" x2="1000" y2="436" stroke="rgba(16,20,24,0.12)" stroke-width="0.8"/>
+        <text x="40" y="456" fill="#4a5560" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <line x1="116" y1="454" x2="144" y2="454" stroke="#01494f" stroke-width="1.2"/>
+        <text x="152" y="458" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">Solved playbook path</text>
+        <line x1="312" y1="454" x2="340" y2="454" stroke="#c81d20" stroke-width="1.2" stroke-dasharray="5,4"/>
+        <text x="348" y="458" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">Follow-up failure anti-pattern</text>
+        <line x1="564" y1="454" x2="592" y2="454" stroke="#006875" stroke-width="1.2"/>
+        <text x="600" y="458" fill="#4a5560" font-size="9" font-family="'Geist', system-ui, sans-serif">Cosine similarity lookup (1024-d)</text>
+        <text x="40" y="488" fill="#54616d" font-size="9" font-family="'Geist', system-ui, sans-serif" font-style="italic">Every stored entry binds source_ticket_id and source_call_id. No online gradient updates touch model weights.</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

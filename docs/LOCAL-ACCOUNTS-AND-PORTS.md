@@ -6,19 +6,23 @@ This document lists the seeded operator accounts, default bootstrap credentials,
 
 ## 1. Seeded Platform Accounts
 
-All 5 accounts are created idempotently by `seed_initial_data` in [backend/svr_platform/seed.py](../backend/svr_platform/seed.py) for the default `Egypt Telecom Care` organization.
+All 25 enterprise accounts (1 Admin, 4 Department Supervisors, and 20 Department Specialists) are created idempotently by `seed_initial_data` in [backend/svr_platform/seed.py](../backend/svr_platform/seed.py) for the default `Egypt Telecom Care` organization.
 
-| Email | Role | Display Name | Linked Specialist / Scope | Capabilities |
+| Email | Role | Display Name | Department / Scope | Capabilities |
 | --- | --- | --- | --- | --- |
-| `admin@telecom.local` | `admin` | Telecom Operations Admin | Organization-wide | Full access: system settings, kill-switch, agent & skill routing management, audit export, ticket corrections, monitoring, agent memory stats & training export |
-| `supervisor@telecom.local` | `supervisor` | Queue Care Supervisor | Organization-wide | Operations Overview KPIs, Human Routing Queue, label corrections (feeds VoiceGate Reflexion memory), ticket reassignment, monitoring, memory stats & training export |
-| `network.agent@telecom.local` | `agent` | Network Care Specialist | Skill `Network` (`network_and_connectivity`, `no_reply_or_long_wait`, `sim_services`) | Scoped `/my-tickets` callback queue, voicemail audio playback, status transitions (`in_progress` / `resolved`) for own assigned tickets |
-| `billing.agent@telecom.local` | `agent` | Billing & Bundles Specialist | Skill `Billing` (`billing_and_charges`, `balance_and_data`, `offers_and_packages`) | Scoped `/my-tickets` callback queue, voicemail audio playback, status transitions (`in_progress` / `resolved`) for own assigned tickets |
-| `general.agent@telecom.local` | `agent` | Subscriber Care Specialist | Skill `General` (`app_and_account`, `branch_and_staff`, `cancellation_request`, `thanks_or_praise`, `other`) | Scoped `/my-tickets` callback queue, voicemail audio playback, status transitions (`in_progress` / `resolved`) for own assigned tickets |
+| `admin@telecom.local` | `admin` | Telecom Operations Admin | Organization-wide (All 4 Departments) | Full executive access: system settings, kill-switch, departments & employee management, audit export, ticket corrections, monitoring, Admin Executive Assistant |
+| `network.supervisor@telecom.local` | `supervisor` | Network Department Supervisor | Network & SIM (`network_and_connectivity`, `sim_services`) | Department-scoped queue KPIs, Human Routing Queue, label corrections, reassignment within Network, team performance & Network Supervisor Assistant |
+| `billing.supervisor@telecom.local` | `supervisor` | Billing Department Supervisor | Billing, Balance & Offers (`billing_and_charges`, `balance_and_data`, `offers_and_packages`) | Department-scoped queue KPIs, Human Routing Queue, label corrections, reassignment within Billing, team performance & Billing Supervisor Assistant |
+| `app.supervisor@telecom.local` | `supervisor` | Digital App Department Supervisor | Digital App & Account (`app_and_account`) | Department-scoped queue KPIs, Human Routing Queue, label corrections, reassignment within App, team performance & App Supervisor Assistant |
+| `care.supervisor@telecom.local` | `supervisor` | Customer Care Department Supervisor | Customer Care & Retention (`cancellation_request`, `branch_and_staff`, `no_reply_or_long_wait`, `thanks_or_praise`, `other`) | Department-scoped queue KPIs, soft-skill retention oversight, Human Routing Queue, label corrections & Care Supervisor Assistant |
+| `ahmed.network@` .. `tarek.network@telecom.local` | `agent` | 5 Network Specialists (`NET-01`..`NET-05`) | Network & SIM | Scoped `/my-tickets` callback queue, callback recording & resolution, Domain Specialist Copilot |
+| `sara.billing@` .. `hossam.billing@telecom.local` | `agent` | 5 Billing Specialists (`BIL-01`..`BIL-05`) | Billing, Balance & Offers | Scoped `/my-tickets` callback queue, callback recording & resolution, Domain Specialist Copilot |
+| `mariam.app@` .. `salma.app@telecom.local` | `agent` | 5 App Specialists (`APP-01`..`APP-05`) | Digital App & Account | Scoped `/my-tickets` callback queue, callback recording & resolution, Domain Specialist Copilot |
+| `farah.care@` .. `hana.care@telecom.local` | `agent` | 5 Care Specialists (`CAR-01`..`CAR-05`) | Customer Care & Retention (soft-skill routed) | Scoped `/my-tickets` callback queue, callback recording & resolution, Domain Specialist Copilot |
 
 ### Bootstrap Password
 
-- **Local Development Password (all 5 accounts):** `SvrTelecom2026!`
+- **Local Development Password (all 25 accounts):** `SvrTelecom2026!`
 - **Configuration Variable:** `SVR_BOOTSTRAP_PASSWORD` in `.env` (default in `.env.example` and `Settings`).
 - **Security Note:** Change `SVR_BOOTSTRAP_PASSWORD` immediately before any staging or production deployment (`backend/svr_platform/config.py` blocks default bootstrap passwords when `SVR_ENV=production`).
 
