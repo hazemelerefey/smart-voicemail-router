@@ -249,7 +249,7 @@ class SpecialistCopilotService:
                     "temperature": 0.15 if json_schema is not None else 0.28,
                     "top_p": 0.9,
                     "num_predict": num_predict,
-                    "num_ctx": 4096,
+                    "num_ctx": 8192,
                     "repeat_penalty": 1.08,
                 },
             }
@@ -285,23 +285,29 @@ class SpecialistCopilotService:
 
     @staticmethod
     def _collapse_for_strict_template(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Merge multiple system blocks into one and keep valid alternating user/assistant turns."""
+        """Merge system blocks cleanly, trim context/history on overflow retry, keep alternating turns."""
         sys_parts: list[str] = []
         convo: list[dict[str, Any]] = []
         for m in messages:
             role = m.get("role")
             content = str(m.get("content") or "").strip()
             if role == "system":
+                if content.startswith("READ_ONLY_CONTEXT=") and len(content) > 6000:
+                    content = content[:6000] + "}"
                 if content:
                     sys_parts.append(content)
             elif role in ("user", "assistant") and (content or m.get("images")):
+                trimmed = content[:450]
                 if convo and convo[-1]["role"] == role:
-                    convo[-1] = {**convo[-1], "content": f"{convo[-1]['content']}\n{content}".strip()}
+                    convo[-1] = {**convo[-1], "content": f"{convo[-1]['content']}\n{trimmed}".strip()}
                 else:
-                    item: dict[str, Any] = {"role": role, "content": content}
+                    item: dict[str, Any] = {"role": role, "content": trimmed}
                     if m.get("images"):
                         item["images"] = m["images"]
                     convo.append(item)
+        # Keep only the latest user turn (plus at most 2 preceding turns) to stay well inside ctx window
+        if len(convo) > 3:
+            convo = convo[-3:]
         while convo and convo[0]["role"] == "assistant":
             convo.pop(0)
         collapsed: list[dict[str, Any]] = []
@@ -349,7 +355,7 @@ class SpecialistCopilotService:
                     "temperature": 0.3,
                     "top_p": 0.9,
                     "num_predict": num_predict,
-                    "num_ctx": 4096,
+                    "num_ctx": 8192,
                     "repeat_penalty": 1.08,
                 },
             }
@@ -1495,10 +1501,15 @@ class SpecialistCopilotService:
                 "duration_ms": 0,
             }
             yield {"type": "step_start", "step": rt_step}
+            wants_all_tickets = any(
+                k in clean_content.lower()
+                for k in ("all", "repeat", "pattern", "common", "today", "كل", "متكرر", "أكتر مشكلة", "تكرر")
+            )
+            rt_limit = 15 if wants_all_tickets else 5
             recent_tickets = self.tools.list_recent_tickets(
                 db,
                 organization_id=session.organization_id,
-                limit=5,
+                limit=rt_limit,
                 urgent_only=("urgent" in clean_content.lower() or "عاجل" in clean_content or "حرجة" in clean_content),
                 overdue_only=("overdue" in clean_content.lower() or "متأخر" in clean_content),
                 short_ref=short_ref_arg,
@@ -1509,11 +1520,34 @@ class SpecialistCopilotService:
                 recent_tickets = self.tools.list_recent_tickets(
                     db,
                     organization_id=session.organization_id,
-                    limit=5,
+                    limit=rt_limit,
                     viewer_agent_id=viewer_agent_id if viewer_role == "agent" else None,
                     viewer_department_id=dept_filter,
                 )
             context["recent_tickets"] = recent_tickets
+            if wants_all_tickets and recent_tickets:
+                cat_counts: dict[str, int] = {}
+                compact_recent: list[dict[str, Any]] = []
+                for tk in recent_tickets:
+                    cat = str(tk.get("complaint_category") or "other")
+                    cat_counts[cat] = cat_counts.get(cat, 0) + 1
+                    compact_recent.append(
+                        {
+                            "ticket_ref": tk.get("ticket_ref"),
+                            "status": tk.get("status"),
+                            "complaint_category": cat,
+                            "queue_priority": tk.get("queue_priority"),
+                            "sla_is_overdue": tk.get("sla_is_overdue"),
+                            "summary": str(tk.get("summary") or "")[:90],
+                        }
+                    )
+                context["recent_tickets"] = compact_recent
+                context["ticket_category_counts"] = cat_counts
+            if viewer_role == "agent" and isinstance(context.get("workload_pulse"), dict):
+                # Avoid duplicating open ticket lists when recent_tickets already provides focused ticket rows
+                context["workload_pulse"] = {
+                    k: v for k, v in context["workload_pulse"].items() if k != "assigned_open_tickets"
+                }
             rt_done = {
                 **rt_step,
                 "status": "done",
@@ -1891,9 +1925,9 @@ class SpecialistCopilotService:
         system_prompt = build_persona_system_prompt(persona=persona, department=dept, employee=employee)
 
         lang_directive = (
-            "Reply directly like a smart Egyptian colleague in polite Egyptian Arabic (العامية المصرية مش الفصحى، زي: أهلاً بحضرتك / وصلت الساعة... / متوجهة لقسم... / المهلة فاتت بـ...). Keep exact department & specialist names and #IDs as returned in context."
+            "Reply directly in polite Egyptian Arabic (العامية المصرية مش الفصحى، زي: أهلاً بحضرتك / وصلت الساعة... / متوجهة لقسم... / المهلة فاتت بـ...). Keep exact department & specialist names and #IDs as returned in context."
             if is_ar_q
-            else "Answer the user's question directly in clear, concise executive English. Keep exact department/specialist names and #IDs from context."
+            else "Reply 100% in natural, clear executive English ONLY (do NOT include any Arabic greeting or Arabic words). Answer the exact question directly using verified #IDs, names, and metrics."
         )
         ctx_json = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
         llm_messages: list[dict[str, Any]] = [

@@ -31,7 +31,7 @@ services:
       QWEN_MODEL_ID: ${QWEN_MODEL_ID:-gemma3:4b}
       SVR_LOW_MEMORY_MODE: "1"
       SVR_MARBERT_BACKEND: onnx
-      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-4}
+      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-2}
     deploy:
       resources:
         reservations:
@@ -54,7 +54,7 @@ services:
       QWEN_MODEL_ID: ${QWEN_MODEL_ID:-gemma3:4b}
       SVR_LOW_MEMORY_MODE: "1"
       SVR_MARBERT_BACKEND: onnx
-      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-4}
+      SVR_ONNX_MAX_RESIDENT_HEADS: ${DOCKER_ONNX_MAX_RESIDENT_HEADS:-2}
     deploy:
       resources:
         reservations:
