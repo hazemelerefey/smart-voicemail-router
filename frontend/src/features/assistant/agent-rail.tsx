@@ -78,10 +78,10 @@ export function AgentRail({
   const isSpecialist = user?.role === 'agent'
 
   const personaName = isAdmin
-    ? L('Exec Analyst', 'محلل العمليات')
+    ? L('Sada · Exec Analyst', 'صدى · محلل العمليات')
     : isSupervisor
-      ? L('Team Lead AI', 'مساعد المشرف')
-      : L('Care Colleague', 'مساعد الخدمة')
+      ? L('Sada · Team Lead AI', 'صدى · مساعد المشرف')
+      : L('Sada · Care Colleague', 'صدى · مساعد الخدمة')
 
   const powerItems: Array<{
     id: AssistantView
@@ -153,9 +153,9 @@ export function AgentRail({
       {/* Top Brand + Search + Collapse */}
       <div className='flex items-center justify-between gap-2 px-3 pt-3 pb-2.5'>
         <div className='flex min-w-0 items-center gap-2'>
-          <AgentPersonaAvatar role={user?.role} size={26} className='rounded-lg' />
+          <AgentPersonaAvatar role={user?.role} size={26} animated={false} className='rounded-lg' />
           <span className='truncate text-sm font-semibold tracking-tight text-foreground'>
-            {L('SVR Copilot', 'مساعد SVR')}
+            {L('Sada', 'صدى')}
           </span>
         </div>
         <div className='flex shrink-0 items-center gap-0.5'>
@@ -424,7 +424,7 @@ export function AgentRail({
         <div className='rounded-xl border border-border bg-card/80 p-3 shadow-xs'>
           <div className='flex items-center justify-between gap-2'>
             <div className='flex min-w-0 items-center gap-2.5'>
-              <AgentPersonaAvatar role={user?.role} size={34} />
+              <AgentPersonaAvatar role={user?.role} size={36} animated />
               <div className='min-w-0'>
                 <div className='flex items-center gap-1.5'>
                   <p className='truncate text-xs font-semibold text-foreground'>

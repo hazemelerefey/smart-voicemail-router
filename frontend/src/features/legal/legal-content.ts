@@ -34,7 +34,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
     eyebrow: 'Data Protection & Sovereign AI Notice',
     title: 'Privacy Policy',
     subtitle:
-      'Governs how SVR System (Smart Voicemail Router) ingests, encrypts, transcribes, classifies, retains, and protects subscriber voicemail records and operator account data within self-hosted telecom customer-care infrastructure.',
+      'Governs how SadaOps (Smart Voicemail Router) ingests, encrypts, transcribes, classifies, retains, and protects subscriber voicemail records and operator account data within self-hosted telecom customer-care infrastructure.',
     docId: 'SVR-PRIVACY-2026',
     version: 'v1.0',
     effectiveDate: '26 Nov 2026',
@@ -51,8 +51,8 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'scope',
         title: 'Scope, Data Controller Role & Regulatory Alignment',
         paragraphs: [
-          'This Privacy Policy applies to all processing of subscriber voicemail recordings, speech-to-text transcripts, structured triage classifications, callback routing records, operator accounts, and audit logs performed through SVR System ("the Platform").',
-          'The telecom customer-care organization operating the deployment acts as the Data Controller under the Egyptian Personal Data Protection Law (Law No. 151 of 2020) and applicable National Telecom Regulatory Authority (NTRA) confidentiality rules. SVR System is architected as a limited-risk decision-support platform that prepares and routes internal callback tickets for human specialists; it never executes automated legal or financial decisions and never initiates automated outbound contact to subscribers.',
+          'This Privacy Policy applies to all processing of subscriber voicemail recordings, speech-to-text transcripts, structured triage classifications, callback routing records, operator accounts, and audit logs performed through SadaOps ("the Platform").',
+          'The telecom customer-care organization operating the deployment acts as the Data Controller under the Egyptian Personal Data Protection Law (Law No. 151 of 2020) and applicable National Telecom Regulatory Authority (NTRA) confidentiality rules. SadaOps is architected as a limited-risk decision-support platform that prepares and routes internal callback tickets for human specialists; it never executes automated legal or financial decisions and never initiates automated outbound contact to subscribers.',
         ],
         bullets: [
           'Pre-production validation and quality benchmarking rely exclusively on the consented SVR Voicemail Corpus (acted recordings containing zero live subscriber personal data).',
@@ -110,7 +110,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'residency',
         title: 'Zero Third-Party AI Transfer & Data Residency',
         paragraphs: [
-          'Voice recordings inherently carry biometric and personal identifiers. SVR System eliminates external AI vendor exposure by executing all speech recognition (local Cohere Arabic ASR / Whisper fallback) and all four natural-language classification heads (UBC-NLP/MARBERTv2) strictly inside the operator private container network.',
+          'Voice recordings inherently carry biometric and personal identifiers. SadaOps eliminates external AI vendor exposure by executing all speech recognition (local Cohere Arabic ASR / Whisper fallback) and all four natural-language classification heads (UBC-NLP/MARBERTv2) strictly inside the operator private container network.',
           'All application services (database, cache, API server, AI worker, operator console, and observability stack) communicate over an isolated internal network on servers and encrypted volumes controlled by the operating organization, satisfying cross-border transfer restrictions under Articles 14 through 16 of Law No. 151 of 2020.',
         ],
         bullets: [
@@ -136,7 +136,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'security',
         title: 'Cryptographic & Technical Security Safeguards',
         paragraphs: [
-          'SVR System enforces defense-in-depth protections across storage, transport, authentication, and browser delivery.',
+          'SadaOps enforces defense-in-depth protections across storage, transport, authentication, and browser delivery.',
         ],
         bullets: [
           'Encryption at Rest: Every uploaded or recorded voicemail file is encrypted with Fernet (AES-128-CBC with PKCS7 padding and HMAC-SHA256 authentication) before touching disk. Decryption occurs strictly in memory during transcription or authorized playback.',
@@ -212,7 +212,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
     eyebrow: 'إشعار حماية البيانات والذكاء الاصطناعي السيادي',
     title: 'سياسة الخصوصية',
     subtitle:
-      'توضح هذه السياسة كيف يقوم نظام SVR System (موجّه البريد الصوتي الذكي) باستقبال وتشفير وتفريغ وتصنيف وحفظ وحماية الرسائل الصوتية للمشتركين وبيانات حسابات المشغلين داخل البنية التحتية المحلية لمشغل الاتصالات.',
+      'توضح هذه السياسة كيف يقوم نظام SadaOps (موجّه البريد الصوتي الذكي) باستقبال وتشفير وتفريغ وتصنيف وحفظ وحماية الرسائل الصوتية للمشتركين وبيانات حسابات المشغلين داخل البنية التحتية المحلية لمشغل الاتصالات.',
     docId: 'SVR-PRIVACY-2026',
     version: 'v1.0',
     effectiveDate: '26 نوفمبر 2026',
@@ -229,7 +229,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'scope',
         title: 'النطاق ودور المتحكم في البيانات والامتثال التنظيمي',
         paragraphs: [
-          'تنطبق سياسة الخصوصية هذه على جميع عمليات معالجة الرسائل الصوتية للمشتركين، والنصوص المفرغة، وتصنيفات الفرز الذكي، وسجلات توجيه المعاودة، وحسابات المشغلين، وسجلات التدقيق التي تتم عبر منصة SVR System.',
+          'تنطبق سياسة الخصوصية هذه على جميع عمليات معالجة الرسائل الصوتية للمشتركين، والنصوص المفرغة، وتصنيفات الفرز الذكي، وسجلات توجيه المعاودة، وحسابات المشغلين، وسجلات التدقيق التي تتم عبر منصة SadaOps.',
           'تعمل مؤسسة خدمة عملاء الاتصالات المشغّلة للنظام بصفتها المتحكم في البيانات وفقا لأحكام قانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020 ولوائح السرية الصادرة عن الجهاز القومي لتنظيم الاتصالات. تم تصميم المنصة كنظام دعم قرار محدود المخاطر يقوم بإعداد وتوجيه تذاكر المعاودة للموظفين المختصين فقط، ولا يتخذ أي قرارات قانونية أو مالية مؤتمتة ولا يتواصل تلقائيا مع المشتركين.',
         ],
         bullets: [
@@ -288,7 +288,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'residency',
         title: 'حظر النقل الخارجي للذكاء الاصطناعي وتوطين البيانات',
         paragraphs: [
-          'تحمل البصمة الصوتية بطبيعتها بيانات تعريفية شخصية. لذلك يقضي نظام SVR System على مخاطر الجهات الخارجية عبر تشغيل محرك التفريغ الصوتي ونماذج MARBERTv2 الأربعة بالكامل داخل شبكة الحاويات الخاصة بالمشغل.',
+          'تحمل البصمة الصوتية بطبيعتها بيانات تعريفية شخصية. لذلك يقضي نظام SadaOps على مخاطر الجهات الخارجية عبر تشغيل محرك التفريغ الصوتي ونماذج MARBERTv2 الأربعة بالكامل داخل شبكة الحاويات الخاصة بالمشغل.',
           'تعمل جميع الخدمات داخل شبكة معزولة على خوادم ووحدات تخزين مشفرة يسيطر عليها المشغل داخل نطاقه الجغرافي، بما يتوافق مع قيود نقل البيانات عبر الحدود في المواد 14 إلى 16 من القانون رقم 151 لسنة 2020.',
         ],
         bullets: [
@@ -314,7 +314,7 @@ export const PRIVACY_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'security',
         title: 'الضوابط التشفيرية والأمنية التقنية',
         paragraphs: [
-          'يطبق نظام SVR System طبقات حماية متكاملة عبر التخزين والنقل والمصادقة وتصفح المشغلين.',
+          'يطبق نظام SadaOps طبقات حماية متكاملة عبر التخزين والنقل والمصادقة وتصفح المشغلين.',
         ],
         bullets: [
           'التشفير أثناء التخزين: يتم تشفير كل ملف صوتي مرفوع أو مسجل باستخدام Fernet (AES-128-CBC + HMAC-SHA256) قبل كتابته على القرص، ولا يُفك التشفير إلا في الذاكرة المؤقتة أثناء التفريغ أو الاستماع المصرح به.',
@@ -393,7 +393,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
     eyebrow: 'Enterprise Operator Governance & Acceptable Use',
     title: 'Terms of Use',
     subtitle:
-      'Establishes the binding operational, confidentiality, access-control, and human-oversight obligations governing all authorized administrators, supervisors, and care specialists using SVR System.',
+      'Establishes the binding operational, confidentiality, access-control, and human-oversight obligations governing all authorized administrators, supervisors, and care specialists using SadaOps.',
     docId: 'SVR-TERMS-2026',
     version: 'v1.0',
     effectiveDate: '26 Nov 2026',
@@ -410,7 +410,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'acceptance',
         title: 'Acceptance, Binding Scope & Authorized Personnel',
         paragraphs: [
-          'By signing into SVR System ("the Platform"), you acknowledge that you are an authorized employee, contractor, or care specialist of the operating telecom organization and agree to comply strictly with these Terms of Use, applicable internal security policies, and Egyptian telecom regulations.',
+          'By signing into SadaOps ("the Platform"), you acknowledge that you are an authorized employee, contractor, or care specialist of the operating telecom organization and agree to comply strictly with these Terms of Use, applicable internal security policies, and Egyptian telecom regulations.',
           'Unauthorized access, automated scraping, or attempted probing by unauthenticated parties is strictly prohibited and may result in immediate account revocation and legal action.',
         ],
       },
@@ -431,7 +431,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'roles',
         title: 'Role Permissions & Least-Privilege Matrix',
         paragraphs: [
-          'Operational authority inside SVR System is enforced server-side according to the least-privilege boundaries summarized below. Operators may not attempt to circumvent or escalate beyond their assigned role.',
+          'Operational authority inside SadaOps is enforced server-side according to the least-privilege boundaries summarized below. Operators may not attempt to circumvent or escalate beyond their assigned role.',
         ],
         table: {
           headers: ['Role', 'Permitted Operational Actions', 'Enforced Restrictions'],
@@ -515,7 +515,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'continuity',
         title: 'Service Availability, Backups & Operational Continuity',
         paragraphs: [
-          'SVR System is operated on self-hosted infrastructure managed by the organization. Regular encrypted backups and SHA-256 restore drills protect ticket and audit continuity. During scheduled maintenance or elevated pipeline latency, supervisors may transition queues to manual handling via Routing Settings.',
+          'SadaOps is operated on self-hosted infrastructure managed by the organization. Regular encrypted backups and SHA-256 restore drills protect ticket and audit continuity. During scheduled maintenance or elevated pipeline latency, supervisors may transition queues to manual handling via Routing Settings.',
         ],
       },
       {
@@ -539,7 +539,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
     eyebrow: 'حوكمة المشغلين والاستخدام المقبول للمؤسسة',
     title: 'شروط الاستخدام',
     subtitle:
-      'تحدد هذه الشروط الالتزامات الملزمة المتعلقة بالتشغيل والسرية والتحكم في الوصول والرقابة البشرية لجميع المسؤولين والمشرفين وموظفي خدمة العملاء المصرح لهم باستخدام نظام SVR System.',
+      'تحدد هذه الشروط الالتزامات الملزمة المتعلقة بالتشغيل والسرية والتحكم في الوصول والرقابة البشرية لجميع المسؤولين والمشرفين وموظفي خدمة العملاء المصرح لهم باستخدام نظام SadaOps.',
     docId: 'SVR-TERMS-2026',
     version: 'v1.0',
     effectiveDate: '26 نوفمبر 2026',
@@ -556,7 +556,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'acceptance',
         title: 'القبول والنطاق الملزم والمستخدمون المصرح لهم',
         paragraphs: [
-          'بتسجيل دخولك إلى منصة SVR System، فإنك تقر بأنك موظف أو متعاقد أو أخصائي خدمة عملاء مصرح له من قبل مؤسسة الاتصالات المشغّلة، وتوافق على الالتزام الكامل بشروط الاستخدام هذه والسياسات الأمنية الداخلية ولوائح الاتصالات المصرية.',
+          'بتسجيل دخولك إلى منصة SadaOps، فإنك تقر بأنك موظف أو متعاقد أو أخصائي خدمة عملاء مصرح له من قبل مؤسسة الاتصالات المشغّلة، وتوافق على الالتزام الكامل بشروط الاستخدام هذه والسياسات الأمنية الداخلية ولوائح الاتصالات المصرية.',
           'يُحظر تماما أي دخول غير مصرح به أو استخراج آلي للبيانات أو محاولة فحص أمني غير مأذون بها، ويعرض مرتكبه لإلغاء الوصول فورا والمساءلة القانونية.',
         ],
       },
@@ -661,7 +661,7 @@ export const TERMS_DOC: Record<'en' | 'ar', LegalDoc> = {
         id: 'continuity',
         title: 'توافر الخدمة والنسخ الاحتياطي واستمرارية التشغيل',
         paragraphs: [
-          'تُشغل منصة SVR System على بنية تحتية محلية تديرها المؤسسة، وتُجرى نسخ احتياطية مشفرة واختبارات استعادة دورية لحماية استمرارية التذاكر وسجلات التدقيق.',
+          'تُشغل منصة SadaOps على بنية تحتية محلية تديرها المؤسسة، وتُجرى نسخ احتياطية مشفرة واختبارات استعادة دورية لحماية استمرارية التذاكر وسجلات التدقيق.',
         ],
       },
       {

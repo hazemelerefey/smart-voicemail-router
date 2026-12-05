@@ -232,7 +232,7 @@ export function AgentInspector({
                       >
                         {isFromAgent ? (
                           <span className='mt-0.5 inline-flex shrink-0'>
-                            <AgentPersonaAvatar role={userRole} size={18} className='rounded-md' />
+                            <AgentPersonaAvatar role={userRole} size={18} animated={false} className='rounded-md' />
                           </span>
                         ) : (
                           <Bell className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />

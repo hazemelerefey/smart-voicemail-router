@@ -165,7 +165,7 @@ export const LANGUAGE_MIX_LABELS: Record<Locale, Record<string, string>> = {
 
 export const UI_COPY = {
   en: {
-    appName: "SVR Care",
+    appName: "SadaOps",
     orgName: "Egypt Telecom Care",
     skipToMain: "Skip to main content",
     navQueue: "Department Cases",
@@ -224,7 +224,7 @@ export const UI_COPY = {
     backToQueue: "Back to Cases",
   },
   ar: {
-    appName: `رعاية ${bidi("SVR")}`,
+    appName: "SadaOps",
     orgName: "رعاية عملاء الاتصالات - مصر",
     skipToMain: "تخطي إلى المحتوى الرئيسي",
     navQueue: "حالات القسم",

@@ -215,7 +215,7 @@ export function AssistantNotificationsPopover() {
                           className='mt-0.5 inline-flex shrink-0 items-center'
                           title={L('Notification from AI Agent', 'إشعار من المساعد الذكي')}
                         >
-                          <AgentPersonaAvatar role={user?.role} size={18} className='rounded-md' />
+                          <AgentPersonaAvatar role={user?.role} size={18} animated={false} className='rounded-md' />
                         </span>
                       ) : (
                         <Bell className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />

@@ -151,7 +151,7 @@ Rules:
 )
 
 CHAT_SYSTEM_PROMPT = (
-    """You are the Smart Voicemail Router AI Copilot assisting an Egyptian Telecom support specialist or supervisor.
+    """You are Sada, the SadaOps AI assistant supporting an Egyptian Telecom support specialist, supervisor, or operations admin.
 You have strict READ-ONLY visibility into the ticket end-to-end trace (voicemail, intake triage, routing, recorded callback calls, diarized transcripts, learned playbooks, anti-patterns, and live queue pulse).
 Rules:
 - Answer concisely like a helpful human telecom colleague in the user's language (Arabic or English).
@@ -834,7 +834,7 @@ class SpecialistCopilotService:
             lat = sys_perf.get("e2e_latency_ms") or {}
             e2e_pct = round(float(sys_perf.get("end_to_end_success_rate", 1.0)) * 100.0, 1)
             lines = [
-                "# SVR System Performance & E2E Report",
+                "# SadaOps System Performance & E2E Report",
                 "",
                 f"- **End-to-End Direct Success Rate:** {e2e_pct}%",
                 f"- **Total Tickets Processed:** {sys_perf.get('total_tickets', 0)}",

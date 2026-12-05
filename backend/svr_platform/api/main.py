@@ -829,7 +829,7 @@ def create_app(
                 application.state.classifier_service.unload()
 
     application = FastAPI(
-        title="Smart Voicemail Router (SVR) API",
+        title="SadaOps (SVR) API",
         version=APP_VERSION,
         description=(
             "Production API for Egypt Telecom Care single-speaker Egyptian Arabic voicemail "

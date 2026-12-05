@@ -35,205 +35,45 @@ const SKIN_TONES = [
 const HAIR_TONES = ['#18181B', '#27201C', '#3A2820', '#1F2937', '#2E2623'] as const
 
 /**
- * Crisp studio-grade illustrated SVG avatar for SVR AI Assistant personas.
- * Tailored per role: Exec Analyst (admin), Team Lead AI (supervisor), Care Colleague (agent).
+ * Official Sada AI assistant avatar from docs/product/avatars.
+ * Renders the animated SVG in main/sidebar/hero slots and the static SVG at compact badge sizes.
  */
 export function AgentPersonaAvatar({
   role,
   size = 32,
+  animated,
   className,
 }: {
   role?: string | null
   size?: number
+  animated?: boolean
   className?: string
 }) {
-  const uid = useId().replace(/:/g, '')
-  const normalized = role === 'admin' ? 'admin' : role === 'supervisor' ? 'supervisor' : 'agent'
-
-  const gradId = `agent-bg-${uid}`
-  const visorId = `agent-visor-${uid}`
-  const glowId = `agent-glow-${uid}`
-
-  const backdrop =
-    normalized === 'admin'
-      ? { top: '#0B353B', bottom: '#06181C', ring: '#01D6D0', accent: '#38BDF8' }
-      : normalized === 'supervisor'
-        ? { top: '#122940', bottom: '#0A1624', ring: '#2979FF', accent: '#01D6D0' }
-        : { top: '#0D3834', bottom: '#081D1B', ring: '#00BFA5', accent: '#01D6D0' }
+  const useAnimated = animated ?? size >= 28
+  const roleLabel =
+    role === 'admin'
+      ? 'Sada · Exec Analyst'
+      : role === 'supervisor'
+        ? 'Sada · Team Lead AI'
+        : 'Sada · Care Colleague'
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox='0 0 64 64'
-      fill='none'
-      xmlns='http://www.w3.org/2000/svg'
-      aria-hidden='true'
-      className={cn('shrink-0 overflow-hidden rounded-xl ring-1 ring-border/70', className)}
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl',
+        className
+      )}
+      style={{ width: size, height: size }}
     >
-      <defs>
-        <linearGradient id={gradId} x1='8' y1='4' x2='56' y2='60' gradientUnits='userSpaceOnUse'>
-          <stop offset='0%' stopColor={backdrop.top} />
-          <stop offset='100%' stopColor={backdrop.bottom} />
-        </linearGradient>
-        <linearGradient id={visorId} x1='16' y1='20' x2='48' y2='36' gradientUnits='userSpaceOnUse'>
-          <stop offset='0%' stopColor='#082026' />
-          <stop offset='100%' stopColor='#103B44' />
-        </linearGradient>
-        <radialGradient id={glowId} cx='0.5' cy='0.35' r='0.55'>
-          <stop offset='0%' stopColor={backdrop.ring} stopOpacity='0.28' />
-          <stop offset='100%' stopColor={backdrop.ring} stopOpacity='0' />
-        </radialGradient>
-      </defs>
-
-      <rect width='64' height='64' rx='14' fill={`url(#${gradId})`} />
-      <rect width='64' height='64' rx='14' fill={`url(#${glowId})`} />
-
-      {/* Subtle top specular rim */}
-      <path d='M14 2.5H50' stroke='rgba(255,255,255,0.22)' strokeWidth='1.5' strokeLinecap='round' />
-
-      {normalized === 'admin' && (
-        <>
-          {/* Telemetry precision arc */}
-          <path
-            d='M13 24C14 14 22 8 32 8C42 8 50 14 51 24'
-            stroke={backdrop.ring}
-            strokeOpacity='0.4'
-            strokeWidth='1.6'
-            strokeDasharray='3 3'
-          />
-          {/* Executive collar shoulders */}
-          <path
-            d='M12 61C13.5 49 21 44 32 44C43 44 50.5 49 52 61H12Z'
-            fill='#132934'
-            stroke='rgba(255,255,255,0.14)'
-            strokeWidth='1.2'
-          />
-          <path d='M25 45L32 54L39 45' fill='#1B3D4B' />
-          <path d='M32 48V59' stroke={backdrop.ring} strokeWidth='2' strokeLinecap='round' />
-          {/* Owl-inspired analyst head */}
-          <rect
-            x='17'
-            y='16'
-            width='30'
-            height='26'
-            rx='12'
-            fill='#E6F4F5'
-            stroke='rgba(255,255,255,0.35)'
-            strokeWidth='1.2'
-          />
-          {/* Ear crests */}
-          <path d='M18 19L23 13L27 17' fill='#CFE9EC' />
-          <path d='M46 19L41 13L37 17' fill='#CFE9EC' />
-          {/* Precision optical visor */}
-          <rect x='20' y='23' width='24' height='11' rx='5.5' fill={`url(#${visorId})`} />
-          <circle cx='27' cy='28.5' r='3' fill={backdrop.ring} />
-          <circle cx='37' cy='28.5' r='3' fill={backdrop.ring} />
-          <circle cx='27.9' cy='27.5' r='1' fill='#FFFFFF' />
-          <circle cx='37.9' cy='27.5' r='1' fill='#FFFFFF' />
-          {/* Beak/sensor */}
-          <path d='M30.2 35.2L32 37.8L33.8 35.2H30.2Z' fill={backdrop.accent} />
-        </>
-      )}
-
-      {normalized === 'supervisor' && (
-        <>
-          {/* Team-lead shoulders with chevron pin */}
-          <path
-            d='M12 61C14 49 21.5 44 32 44C42.5 44 50 49 52 61H12Z'
-            fill='#182E49'
-            stroke='rgba(255,255,255,0.16)'
-            strokeWidth='1.2'
-          />
-          <path d='M27 51L32 47L37 51' stroke={backdrop.accent} strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' />
-          <path d='M28.5 55L32 52L35.5 55' stroke={backdrop.accent} strokeOpacity='0.75' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
-          {/* Headset band */}
-          <path
-            d='M16 30V27C16 17.5 23 11 32 11C41 11 48 17.5 48 27V30'
-            stroke={backdrop.accent}
-            strokeWidth='2.6'
-            strokeLinecap='round'
-          />
-          <rect x='13' y='25' width='5' height='11' rx='2.5' fill={backdrop.accent} />
-          <rect x='46' y='25' width='5' height='11' rx='2.5' fill={backdrop.accent} />
-          {/* Assistant head */}
-          <rect
-            x='18'
-            y='16'
-            width='28'
-            height='26'
-            rx='12'
-            fill='#EDF4FA'
-            stroke='rgba(255,255,255,0.35)'
-            strokeWidth='1.2'
-          />
-          {/* Visor */}
-          <rect x='21' y='23' width='22' height='10' rx='5' fill={`url(#${visorId})`} />
-          <rect x='24.5' y='26.5' width='5.2' height='3' rx='1.5' fill={backdrop.accent} />
-          <rect x='34.3' y='26.5' width='5.2' height='3' rx='1.5' fill={backdrop.accent} />
-          {/* Boom microphone */}
-          <path d='M47 34C46 39 41 40 35 39.5' stroke='#94A3B8' strokeWidth='1.8' strokeLinecap='round' />
-          <circle cx='34' cy='39.5' r='2' fill={backdrop.accent} />
-        </>
-      )}
-
-      {normalized === 'agent' && (
-        <>
-          {/* Voice wave rings */}
-          <path
-            d='M11 26C9.5 28 9.5 32 11 34'
-            stroke={backdrop.accent}
-            strokeOpacity='0.65'
-            strokeWidth='1.8'
-            strokeLinecap='round'
-          />
-          <path
-            d='M53 26C54.5 28 54.5 32 53 34'
-            stroke={backdrop.accent}
-            strokeOpacity='0.65'
-            strokeWidth='1.8'
-            strokeLinecap='round'
-          />
-          {/* Care attire */}
-          <path
-            d='M13 61C15 49 22 44 32 44C42 44 49 49 51 61H13Z'
-            fill='#113E39'
-            stroke='rgba(255,255,255,0.16)'
-            strokeWidth='1.2'
-          />
-          <path d='M26 44.5L32 52L38 44.5' fill='#1B5C54' />
-          {/* Headset */}
-          <path
-            d='M16.5 29V26.5C16.5 17.5 23.2 11.5 32 11.5C40.8 11.5 47.5 17.5 47.5 26.5V29'
-            stroke={backdrop.accent}
-            strokeWidth='2.4'
-            strokeLinecap='round'
-          />
-          <rect x='14' y='25' width='4.5' height='10' rx='2.2' fill={backdrop.accent} />
-          <rect x='45.5' y='25' width='4.5' height='10' rx='2.2' fill={backdrop.accent} />
-          {/* Friendly care bot head */}
-          <rect
-            x='18.5'
-            y='16.5'
-            width='27'
-            height='25.5'
-            rx='12.5'
-            fill='#ECFDF9'
-            stroke='rgba(255,255,255,0.35)'
-            strokeWidth='1.2'
-          />
-          <rect x='21.5' y='22.5' width='21' height='11' rx='5.5' fill={`url(#${visorId})`} />
-          {/* Friendly curved eyes */}
-          <path d='M25.5 28.5C26.3 27 28.1 27 28.9 28.5' stroke={backdrop.accent} strokeWidth='2.2' strokeLinecap='round' />
-          <path d='M35.1 28.5C35.9 27 37.7 27 38.5 28.5' stroke={backdrop.accent} strokeWidth='2.2' strokeLinecap='round' />
-          {/* Smile */}
-          <path d='M29 36.5C30.8 38 33.2 38 35 36.5' stroke='#0F4C46' strokeWidth='1.8' strokeLinecap='round' />
-          {/* Mic boom */}
-          <path d='M16.5 33.5C18 39 23 39.5 27.5 38.5' stroke='#94A3B8' strokeWidth='1.7' strokeLinecap='round' />
-          <circle cx='28' cy='38.5' r='1.7' fill={backdrop.accent} />
-        </>
-      )}
-    </svg>
+      <img
+        src={useAnimated ? '/brand/sada-avatar-animated.svg' : '/brand/sada-avatar.svg'}
+        alt={roleLabel}
+        width={size}
+        height={size}
+        draggable={false}
+        className='size-full select-none object-contain'
+      />
+    </span>
   )
 }
 

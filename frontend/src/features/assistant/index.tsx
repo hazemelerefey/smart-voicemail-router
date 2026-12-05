@@ -446,10 +446,10 @@ export function AssistantWorkspacePage() {
   }
 
   const personaTitle = isAdmin
-    ? L('Exec Analyst', 'محلل العمليات')
+    ? L('Sada · Exec Analyst', 'صدى · محلل العمليات')
     : isSupervisor
-      ? L('Team Lead AI', 'مساعد المشرف')
-      : L('Care Colleague', 'مساعد الخدمة')
+      ? L('Sada · Team Lead AI', 'صدى · مساعد المشرف')
+      : L('Sada · Care Colleague', 'صدى · مساعد الخدمة')
 
   const roleDashboardRoute = isAdmin
     ? '/system-performance'
@@ -914,7 +914,7 @@ export function AssistantWorkspacePage() {
                   </div>
                 ) : messages.length === 0 ? (
                   <div className='flex flex-col items-center justify-center gap-4 py-16 text-center'>
-                    <AgentPersonaAvatar role={user?.role} size={56} />
+                    <AgentPersonaAvatar role={user?.role} size={72} animated />
                     <div className='space-y-1.5'>
                       <h2 className='text-lg font-semibold'>
                         {personaTitle}
@@ -1115,8 +1115,8 @@ export function AssistantWorkspacePage() {
                     }
                   }}
                   rows={2}
-                  aria-label={L(`Ask ${personaTitle}`, `اسأل ${personaTitle}`)}
-                  placeholder={L(`Ask ${personaTitle}...`, `اسأل ${personaTitle}...`)}
+                  aria-label={L('Ask Sada', 'اسأل صدى')}
+                  placeholder={L('Ask Sada...', 'اسأل صدى...')}
                   className='max-h-36 min-h-[44px] w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none'
                   dir='auto'
                 />

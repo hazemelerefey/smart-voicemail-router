@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.enum.section import WD_SECTION
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
@@ -11,17 +12,17 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Emu, Inches
 
-INK = RGBColor(0x10, 0x14, 0x18)
-MUTED = RGBColor(0x5B, 0x66, 0x70)
-TEAL = RGBColor(0x01, 0x49, 0x4F)
-CYAN = RGBColor(0x01, 0xD6, 0xD0)
+INK = RGBColor(0x16, 0x16, 0x16)
+MUTED = RGBColor(0x51, 0x51, 0x51)
+ACCENT = RGBColor(0x2A, 0x2A, 0x2A)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-HEX_TEAL = "01494F"
-HEX_LINE = "C9D1D6"
-HEX_PALE = "EEF3F4"
-HEX_BLACK = "000000"
+HEX_ACCENT = "2A2A2A"
+HEX_LINE = "D0D0D0"
+HEX_PALE = "E8E8E8"
+HEX_TINT = "F5F5F5"
 
-BODY_FONT = "Calibri"
+BODY_FONT = "Cambria"
+HEAD_FONT = "Calibri"
 MONO_FONT = "Consolas"
 
 
@@ -85,7 +86,7 @@ def _cell_margins(cell, top=60, bottom=60, left=90, right=90):
     tcpr.append(mar)
 
 
-def _para_border(paragraph, edge, size=6, color=HEX_TEAL, space=4):
+def _para_border(paragraph, edge, size=6, color=HEX_ACCENT, space=4):
     ppr = paragraph._p.get_or_add_pPr()
     pbdr = ppr.find(qn("w:pBdr"))
     if pbdr is None:
@@ -121,31 +122,45 @@ def _field(paragraph, instr, placeholder=""):
     return [r, r2, r3, r4, r5]
 
 
-INLINE = re.compile(r"(\*\*.+?\*\*|`.+?`)")
+INLINE = re.compile(r"(\*\*.+?\*\*|`.+?`|\[[^\]]+\]\(https://[^\s)]+\))")
 
 
-def add_inline(paragraph, text, size=None, color=None, bold=None, italic=None):
+def add_inline(paragraph, text, size=None, color=None, bold=None, italic=None, font_name=BODY_FONT):
     for part in INLINE.split(text):
         if not part:
             continue
         if part.startswith("**") and part.endswith("**"):
             run = paragraph.add_run(part[2:-2])
-            _set_font(run, BODY_FONT, size, True, color, italic)
+            _set_font(run, font_name, size, True, color, italic)
         elif part.startswith("`") and part.endswith("`"):
             run = paragraph.add_run(part[1:-1])
             _set_font(run, MONO_FONT, (size or 10.5) - 1.0, bold, color or INK, italic)
+        elif part.startswith("[") and "](https://" in part:
+            label, url = part[1:-1].split("](", 1)
+            hyperlink = OxmlElement("w:hyperlink")
+            hyperlink.set(qn("r:id"), paragraph.part.relate_to(url, RT.HYPERLINK, is_external=True))
+            run = paragraph.add_run(label)
+            _set_font(run, font_name, size, bold, ACCENT, italic)
+            run.font.underline = True
+            hyperlink.append(run._r)
+            paragraph._p.append(hyperlink)
         else:
             run = paragraph.add_run(part)
-            _set_font(run, BODY_FONT, size, bold, color, italic)
+            _set_font(run, font_name, size, bold, color, italic)
 
 
 class Spec:
-    def __init__(self, title, running_title, version, fig_dir):
+    def __init__(self, title, running_title, fig_dir):
         self.doc = Document()
         self.fig_dir = Path(fig_dir)
         self.running_title = running_title
-        self.version = version
-        self.title = title
+        props = self.doc.core_properties
+        props.title = title
+        props.subject = "System architecture, operation and verification"
+        props.author = "SVR Project Team"
+        props.last_modified_by = "SVR Project Team"
+        props.keywords = "telecom, voicemail, Egyptian Arabic, system specification"
+        props.comments = ""
         self._setup_page()
         self._setup_styles()
         self.fig_no = {}
@@ -157,25 +172,25 @@ class Spec:
         s = self.doc.sections[0]
         s.page_width = Cm(21.0)
         s.page_height = Cm(29.7)
-        s.left_margin = s.right_margin = Cm(2.3)
-        s.top_margin = Cm(2.4)
-        s.bottom_margin = Cm(2.2)
+        s.left_margin = s.right_margin = Cm(2.0)
+        s.top_margin = Cm(2.16)
+        s.bottom_margin = Cm(1.9)
         s.header_distance = Cm(1.1)
         s.footer_distance = Cm(1.0)
 
     def _setup_styles(self):
         st = self.doc.styles
         n = st["Normal"]
-        _set_font(n, BODY_FONT, 10.0, color=INK)
-        n.paragraph_format.space_after = Pt(4.5)
-        n.paragraph_format.line_spacing = 1.09
+        _set_font(n, BODY_FONT, 10.75, color=INK)
+        n.paragraph_format.space_after = Pt(5)
+        n.paragraph_format.line_spacing = 1.10
         for name, size, color, before, after, bold in (
-            ("Heading 1", 21, TEAL, 0, 10, True),
-            ("Heading 2", 13.5, INK, 12, 4, True),
-            ("Heading 3", 11.0, TEAL, 8, 2.5, True),
+            ("Heading 1", 22, INK, 0, 13, True),
+            ("Heading 2", 14, ACCENT, 12, 5, True),
+            ("Heading 3", 11.25, INK, 8, 3, True),
         ):
             h = st[name]
-            _set_font(h, BODY_FONT, size, bold, color, False)
+            _set_font(h, HEAD_FONT, size, bold, color, False)
             h.paragraph_format.space_before = Pt(before)
             h.paragraph_format.space_after = Pt(after)
             h.paragraph_format.keep_with_next = True
@@ -186,7 +201,7 @@ class Spec:
         cap.paragraph_format.space_before = Pt(2)
         cap.paragraph_format.space_after = Pt(7)
         for nm in ("List Bullet", "List Number"):
-            _set_font(st[nm], BODY_FONT, 10.0, color=INK)
+            _set_font(st[nm], BODY_FONT, 10.75, color=INK)
             st[nm].paragraph_format.space_after = Pt(2.5)
             st[nm].paragraph_format.line_spacing = 1.08
 
@@ -196,7 +211,7 @@ class Spec:
             ("TOC 2", 9.0, False, 0.0, 1.0, 0.45),
         ):
             ts = st[toc_name] if toc_name in existing_names else st.add_style(toc_name, WD_STYLE_TYPE.PARAGRAPH)
-            _set_font(ts, BODY_FONT, sz, bold, INK if bold else MUTED, False)
+            _set_font(ts, HEAD_FONT, sz, bold, INK if bold else MUTED, False)
             ts.paragraph_format.space_before = Pt(before)
             ts.paragraph_format.space_after = Pt(after)
             ts.paragraph_format.line_spacing = 1.02
@@ -208,22 +223,22 @@ class Spec:
         hp = section.header.paragraphs[0]
         hp.text = ""
         r = hp.add_run(self.running_title)
-        _set_font(r, BODY_FONT, 8.5, color=MUTED)
+        _set_font(r, HEAD_FONT, 8.5, color=MUTED)
         _para_border(hp, "bottom", 4, HEX_LINE, 6)
 
         fp = section.footer.paragraphs[0]
-        ft = section.footer.add_table(rows=1, cols=2, width=Cm(16.4))
+        ft = section.footer.add_table(rows=1, cols=2, width=Cm(17.0))
         ft.alignment = WD_TABLE_ALIGNMENT.CENTER
         ft.autofit = False
         c_left, c_right = ft.rows[0].cells
-        c_left.width = Cm(11.4)
+        c_left.width = Cm(12.0)
         c_right.width = Cm(5.0)
         for cc in (c_left, c_right):
             _cell_borders(cc, top=(4, HEX_LINE))
             _cell_margins(cc, 50, 0, 0, 0)
         pl = c_left.paragraphs[0]
         pl.paragraph_format.space_after = Pt(0)
-        rl = pl.add_run("Version %s   |   Confidential" % self.version)
+        rl = pl.add_run("Product and Technical Specification")
         _set_font(rl, BODY_FONT, 8.5, color=MUTED)
         pr = c_right.paragraphs[0]
         pr.alignment = WD_ALIGN_PARAGRAPH.RIGHT
@@ -247,7 +262,7 @@ class Spec:
             self.fig_no[self.cur_chapter] = 0
             self.tbl_no[self.cur_chapter] = 0
         p = self.doc.add_paragraph(text, style="Heading 1")
-        _para_border(p, "bottom", 8, HEX_TEAL, 8)
+        _para_border(p, "bottom", 6, HEX_LINE, 7)
         return p
 
     def h2(self, text):
@@ -256,9 +271,9 @@ class Spec:
     def h3(self, text):
         return self.doc.add_paragraph(text, style="Heading 3")
 
-    def p(self, text, align=None, size=None, color=None, italic=None, keep_next=False, after=None):
+    def p(self, text, align=None, size=None, color=None, italic=None, keep_next=False, after=None, font_name=BODY_FONT):
         para = self.doc.add_paragraph()
-        add_inline(para, text, size=size, color=color, italic=italic)
+        add_inline(para, text, size=size, color=color, italic=italic, font_name=font_name)
         if align == "center":
             para.alignment = WD_ALIGN_PARAGRAPH.CENTER
         if keep_next:
@@ -282,23 +297,18 @@ class Spec:
             add_inline(para, "%d.  " % i + it)
 
     def note(self, label, text):
-        para = self.doc.add_paragraph()
-        para.paragraph_format.left_indent = Cm(0.4)
-        para.paragraph_format.space_before = Pt(4)
-        para.paragraph_format.space_after = Pt(8)
-        _para_border(para, "left", 18, HEX_TEAL, 8)
-        add_inline(para, "**%s**  " % label, color=TEAL)
-        add_inline(para, text)
+        self.p(f"**{label}.** {text}")
 
     def caption(self, kind, text):
         d = self.fig_no if kind == "Figure" else self.tbl_no
         d[self.cur_chapter] = d.get(self.cur_chapter, 0) + 1
-        label = "%s %s.%d" % (kind, self.cur_chapter, d[self.cur_chapter])
+        label = f"{kind} {self.cur_chapter}.{d[self.cur_chapter]}" if self.cur_chapter else None
         para = self.doc.add_paragraph(style="Caption")
-        r = para.add_run(label + ". ")
-        _set_font(r, BODY_FONT, 9, True, TEAL, False)
+        if label:
+            r = para.add_run(label + ". ")
+            _set_font(r, HEAD_FONT, 9.5, True, ACCENT, False)
         r = para.add_run(text)
-        _set_font(r, BODY_FONT, 9, False, MUTED, False)
+        _set_font(r, HEAD_FONT, 9.5, False, MUTED, False)
         return para
 
     def figure(self, filename, width_in, caption):
@@ -309,20 +319,24 @@ class Spec:
         para.paragraph_format.space_after = Pt(2)
         para.add_run().add_picture(str(self.fig_dir / filename), width=Inches(width_in))
         cp = self.caption("Figure", caption)
-        cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    def table(self, caption, headers, rows, widths_cm, font=8.8, first_col_bold=False):
-        cp = self.caption("Table", caption)
-        cp.paragraph_format.keep_with_next = True
-        cp.paragraph_format.space_after = Pt(3)
-        cp.paragraph_format.space_before = Pt(6)
+    def table(self, caption, headers, rows, widths_cm, font=9.6, first_col_bold=False, numeric=(), row_padding=43):
+        if caption:
+            cp = self.caption("Table", caption)
+            cp.paragraph_format.keep_with_next = True
+            cp.paragraph_format.space_after = Pt(4)
+            cp.paragraph_format.space_before = Pt(7)
+        widths_cm = [17.0 * width / sum(widths_cm) for width in widths_cm]
         t = self.doc.add_table(rows=1, cols=len(headers))
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         t.autofit = False
-        tblpr = t._tbl.tblPr
-        lay = OxmlElement("w:tblLayout")
-        lay.set(qn("w:type"), "fixed")
-        tblpr.append(lay)
+        for col, width in zip(t.columns, widths_cm):
+            col.width = Cm(width)
+        if not numeric:
+            numeric = tuple(
+                i for i in range(len(headers))
+                if all(re.fullmatch(r"(?:>=\s*)?\d+(?:\.\d+)?%?", str(row[i]).strip("`")) for row in rows)
+            )
         hdr = t.rows[0]
         trpr = hdr._tr.get_or_add_trPr()
         th = OxmlElement("w:tblHeader")
@@ -333,12 +347,15 @@ class Spec:
             c.width = Cm(widths_cm[i])
             c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             _shade(c, HEX_PALE)
-            _cell_borders(c, bottom=(10, HEX_TEAL), top=(4, HEX_LINE))
-            _cell_margins(c, 70, 70)
+            _cell_borders(c, bottom=(8, HEX_ACCENT), top=(4, HEX_LINE))
+            _cell_margins(c, 74, 74, 105, 105)
             para = c.paragraphs[0]
             para.paragraph_format.space_after = Pt(0)
             para.paragraph_format.line_spacing = 1.05
-            add_inline(para, h, size=font, color=TEAL, bold=True)
+            para.paragraph_format.keep_with_next = True
+            if i in numeric:
+                para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            add_inline(para, h, size=font, color=ACCENT, bold=True, font_name=HEAD_FONT)
         for ri, row in enumerate(rows):
             cells = t.add_row().cells
             trpr = t.rows[-1]._tr.get_or_add_trPr()
@@ -349,11 +366,15 @@ class Spec:
                 c = cells[i]
                 c.width = Cm(widths_cm[i])
                 c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.TOP
+                if ri % 2 == 1:
+                    _shade(c, HEX_TINT)
                 _cell_borders(c, bottom=(4, HEX_LINE))
-                _cell_margins(c, 45, 45)
+                _cell_margins(c, row_padding, row_padding, 105, 105)
                 para = c.paragraphs[0]
                 para.paragraph_format.space_after = Pt(0)
-                para.paragraph_format.line_spacing = 1.07
+                para.paragraph_format.line_spacing = 1.06
+                if i in numeric:
+                    para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                 lines = str(val).split("\n")
                 for li, line in enumerate(lines):
                     if li > 0:
@@ -361,30 +382,31 @@ class Spec:
                         para.paragraph_format.space_after = Pt(0)
                         para.paragraph_format.space_before = Pt(2)
                         para.paragraph_format.line_spacing = 1.07
-                    add_inline(para, line, size=font, bold=(True if (first_col_bold and i == 0) else None))
+                    add_inline(para, line, size=font, bold=first_col_bold and i == 0, font_name=HEAD_FONT)
         spacer = self.doc.add_paragraph()
-        spacer.paragraph_format.space_after = Pt(4)
-        spacer.paragraph_format.line_spacing = 0.6
+        spacer.paragraph_format.space_after = Pt(0)
+        spacer.paragraph_format.line_spacing = Pt(3)
         return t
 
     def stats(self, items):
         t = self.doc.add_table(rows=1, cols=len(items))
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         t.autofit = False
-        w = 16.4 / len(items)
+        w = 17.0 / len(items)
         for i, (val, label) in enumerate(items):
+            t.columns[i].width = Cm(w)
             c = t.rows[0].cells[i]
             c.width = Cm(w)
-            _cell_borders(c, top=(18, HEX_TEAL))
+            _cell_borders(c, top=(18, HEX_ACCENT))
             _cell_margins(c, 55, 45, 50, 90)
             p1 = c.paragraphs[0]
             p1.paragraph_format.space_after = Pt(1)
             run = p1.add_run(val)
-            _set_font(run, BODY_FONT, 19, True, TEAL)
+            _set_font(run, HEAD_FONT, 19, True, ACCENT)
             p2 = c.add_paragraph()
             p2.paragraph_format.space_after = Pt(0)
             p2.paragraph_format.line_spacing = 1.03
-            add_inline(p2, label, size=8.6, color=MUTED)
+            add_inline(p2, label, size=9.5, color=MUTED, font_name=HEAD_FONT)
         sp = self.doc.add_paragraph()
         sp.paragraph_format.space_after = Pt(0)
         sp.paragraph_format.line_spacing = 0.5
@@ -392,64 +414,33 @@ class Spec:
     def page_break(self):
         self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
-    def toc(self):
+    def toc(self, anchor=False):
         p = self.doc.add_paragraph()
-        _field(p, 'TOC \\o "1-2" \\h \\z \\u', "Right click and choose Update Field to refresh the table of contents.")
+        if anchor:
+            p.add_run("SVR_TOC_ANCHOR")
+        else:
+            _field(p, 'TOC \\o "1-2" \\h \\z \\u', "")
 
     # ---- cover ----
-    def cover(self, logo_path, title, subtitle, tagline, meta_rows):
-        t = self.doc.add_table(rows=1, cols=1)
-        t.alignment = WD_TABLE_ALIGNMENT.CENTER
-        t.autofit = False
-        c = t.rows[0].cells[0]
-        c.width = Cm(16.4)
-        _shade(c, HEX_BLACK)
-        _cell_borders(c)
-        _cell_margins(c, 500, 500, 600, 600)
-        trpr = t.rows[0]._tr.get_or_add_trPr()
-        hgt = OxmlElement("w:trHeight")
-        hgt.set(qn("w:val"), str(int(12.2 * 567)))
-        hgt.set(qn("w:hRule"), "exact")
-        trpr.append(hgt)
-        c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.TOP
-        p0 = c.paragraphs[0]
-        p0.paragraph_format.space_after = Pt(70)
-        p0.add_run().add_picture(str(logo_path), width=Cm(2.6))
-        p1 = c.add_paragraph()
-        p1.paragraph_format.space_after = Pt(6)
-        r = p1.add_run("SVR SYSTEM")
-        _set_font(r, BODY_FONT, 12, True, CYAN)
-        r.font.spacing = Pt(1.5) if hasattr(r.font, "spacing") else None
-        p2 = c.add_paragraph()
-        p2.paragraph_format.space_after = Pt(10)
-        p2.paragraph_format.line_spacing = 1.0
-        r = p2.add_run(title)
-        _set_font(r, BODY_FONT, 33, True, WHITE)
-        p3 = c.add_paragraph()
-        p3.paragraph_format.line_spacing = 1.1
-        r = p3.add_run(subtitle)
-        _set_font(r, BODY_FONT, 14, False, RGBColor(0xD6, 0xDE, 0xE2))
-        sp = self.doc.add_paragraph()
-        sp.paragraph_format.space_after = Pt(18)
-        tg = self.doc.add_paragraph()
-        tg.paragraph_format.space_after = Pt(26)
-        r = tg.add_run(tagline)
-        _set_font(r, BODY_FONT, 12.5, False, TEAL, True)
-        mt = self.doc.add_table(rows=0, cols=2)
-        mt.autofit = False
-        for k, v in meta_rows:
-            cells = mt.add_row().cells
-            cells[0].width = Cm(4.2)
-            cells[1].width = Cm(12.2)
-            for cc in cells:
-                _cell_borders(cc, bottom=(4, HEX_LINE))
-                _cell_margins(cc, 70, 70, 0, 60)
-            a = cells[0].paragraphs[0]
-            a.paragraph_format.space_after = Pt(0)
-            add_inline(a, k, size=9.5, color=MUTED)
-            b = cells[1].paragraphs[0]
-            b.paragraph_format.space_after = Pt(0)
-            add_inline(b, v, size=10, bold=True)
+    def cover(self, logo_path, title, project_name, subtitle, document_type, team, date):
+        mark = self.doc.add_paragraph()
+        mark.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        mark.paragraph_format.space_before = Pt(95)
+        mark.paragraph_format.space_after = Pt(47)
+        mark.add_run().add_picture(str(logo_path), width=Cm(2.65))
+
+        title_p = self.doc.add_paragraph()
+        title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        title_p.paragraph_format.space_after = Pt(12)
+        title_p.paragraph_format.line_spacing = 1.0
+        _set_font(title_p.add_run(title), HEAD_FONT, 42, True, INK)
+
+        self.p(project_name, align="center", size=20, color=ACCENT, after=14, font_name=HEAD_FONT)
+        self.p(subtitle, align="center", size=13, color=MUTED, after=22, font_name=HEAD_FONT)
+        self.p(document_type, align="center", size=11, color=MUTED, after=60, font_name=HEAD_FONT)
+
+        self.p(f"**{team}**", align="center", size=12, color=INK, after=7, font_name=HEAD_FONT)
+        self.p(date, align="center", size=11, color=MUTED, font_name=HEAD_FONT)
 
     def render(self, blocks):
         for b in blocks:
@@ -457,9 +448,13 @@ class Spec:
             if kind == "h1":
                 self.h1(b[1])
             elif kind == "h2":
-                self.h2(b[1])
+                heading = self.h2(b[1])
+                if len(b) > 2:
+                    heading.paragraph_format.page_break_before = b[2]
             elif kind == "h3":
-                self.h3(b[1])
+                heading = self.h3(b[1])
+                if len(b) > 2:
+                    heading.paragraph_format.page_break_before = b[2]
             elif kind == "p":
                 self.p(b[1])
             elif kind == "bul":

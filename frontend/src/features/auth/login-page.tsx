@@ -7,7 +7,7 @@ import './login-page.css'
 
 const COPY = {
   en: {
-    product: 'Smart Voicemail Router',
+    product: 'SadaOps (Smart Voicemail Router)',
     title: 'Operator sign in',
     lead: 'Use your telecom care operator account to access subscriber voicemail queues.',
     email: 'Email address',
@@ -29,7 +29,7 @@ const COPY = {
     toDark: 'Switch to dark mode',
   },
   ar: {
-    product: 'موجّه البريد الصوتي الذكي',
+    product: 'منصة SadaOps (موجّه البريد الصوتي الذكي)',
     title: 'تسجيل دخول المشغّل',
     lead: 'استخدم حساب مشغّل خدمة العملاء للوصول إلى طوابير البريد الصوتي للمشتركين.',
     email: 'البريد الإلكتروني',
@@ -219,7 +219,7 @@ export function LoginPage() {
 
   useEffect(() => {
     const prevTitle = document.title
-    document.title = 'SVR System | Sign in'
+    document.title = 'SadaOps | Sign in'
     return () => {
       document.title = prevTitle
     }
@@ -442,7 +442,7 @@ export function LoginPage() {
         <div className='bg' aria-hidden='true'>
           <canvas ref={canvasRef} className='svr-login-canvas' />
         </div>
-        <div className={`chip${switching ? ' sw' : ''}`} aria-label='SVR System'>
+        <div className={`chip${switching ? ' sw' : ''}`} aria-label='SadaOps'>
           <svg viewBox='210 257 331 236' aria-hidden='true'>
             <g fill='#00D1D1'>
               <rect x='210.2' y='344' width='39.6' height='65.5' rx='19.8' opacity='.45' />
@@ -460,7 +460,7 @@ export function LoginPage() {
               strokeLinejoin='round'
             />
           </svg>
-          <b>SVR System</b>
+          <b>SadaOps</b>
           <span>{t.product}</span>
         </div>
       </section>
@@ -666,7 +666,7 @@ export function LoginPage() {
             <Link to='/terms'>{t.terms}</Link>
             <Link to='/support'>{t.support}</Link>
           </div>
-          <div>© 2026 SVR System</div>
+          <div>© 2026 SadaOps</div>
         </div>
       </main>
     </div>

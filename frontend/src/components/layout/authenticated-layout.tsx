@@ -25,7 +25,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
   const t = UI_COPY[locale]
 
   useEffect(() => {
-    let page = 'SVR System'
+    let page = 'SadaOps'
     if (pathname.startsWith('/overview')) page = locale === 'ar' ? 'نظرة عامة' : 'Overview'
     else if (pathname.startsWith('/dashboard')) page = locale === 'ar' ? 'طابور المعاودة' : 'Callback Queue'
     else if (pathname.startsWith('/review-queue')) {
@@ -41,7 +41,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
     else if (pathname.startsWith('/admin/agents')) page = locale === 'ar' ? 'الوكلاء والمهارات' : 'Agents & Skills'
     else if (pathname.startsWith('/admin/settings')) page = locale === 'ar' ? 'إعدادات التوجيه' : 'Routing Settings'
     else if (pathname.startsWith('/account')) page = locale === 'ar' ? 'الحساب والملف الشخصي' : 'Account'
-    document.title = `${page} | SVR System`
+    document.title = `${page} | SadaOps`
   }, [pathname, locale, reviewBadgeCount])
 
   useEffect(() => {

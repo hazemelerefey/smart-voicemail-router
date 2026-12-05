@@ -30,7 +30,7 @@ function LegalDocumentShell({
 
   useEffect(() => {
     const prev = document.title
-    document.title = `SVR System | ${doc.title}`
+    document.title = `SadaOps | ${doc.title}`
     return () => {
       document.title = prev
     }
@@ -43,7 +43,7 @@ function LegalDocumentShell({
           <div className='flex items-center gap-3'>
             <Link to={backTo} className='flex items-center gap-2.5'>
               <SvrBrandMark className='size-7' />
-              <span className='font-bold tracking-tight'>SVR System</span>
+              <span className='font-bold tracking-tight'>SadaOps</span>
             </Link>
             <span className='hidden text-border sm:inline'>|</span>
             <nav className='hidden items-center gap-1 sm:flex'>
@@ -256,13 +256,13 @@ function LegalDocumentShell({
             ))}
 
             <footer className='flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground'>
-              <div>© 2026 SVR System · {doc.docId} ({doc.version})</div>
+              <div>© 2026 SadaOps · {doc.docId} ({doc.version})</div>
               <div className='flex items-center gap-4'>
                 <Link to={siblingTo} className='hover:text-foreground hover:underline'>
                   {siblingLabel}
                 </Link>
                 <Link to={backTo} className='hover:text-foreground hover:underline'>
-                  {isAr ? 'العودة إلى النظام' : 'Return to SVR System'}
+                  {isAr ? 'العودة إلى النظام' : 'Return to SadaOps'}
                 </Link>
               </div>
             </footer>

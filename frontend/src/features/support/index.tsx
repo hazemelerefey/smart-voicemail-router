@@ -34,8 +34,8 @@ export function SupportPage() {
   useEffect(() => {
     const prev = document.title
     document.title = isAr
-      ? 'SVR System | الدعم ودليل التشغيل'
-      : 'SVR System | Support & Operations Guide'
+      ? 'SadaOps | الدعم ودليل التشغيل'
+      : 'SadaOps | Support & Operations Guide'
     return () => {
       document.title = prev
     }
@@ -48,7 +48,7 @@ export function SupportPage() {
           <div className='flex items-center gap-3'>
             <Link to={backTo} className='flex items-center gap-2.5'>
               <SvrBrandMark className='size-7' />
-              <span className='font-bold tracking-tight'>SVR System</span>
+              <span className='font-bold tracking-tight'>SadaOps</span>
             </Link>
             <span className='hidden text-border sm:inline'>|</span>
             <nav className='hidden items-center gap-1 sm:flex'>
@@ -96,8 +96,8 @@ export function SupportPage() {
           </h1>
           <p className='mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base'>
             {L(
-              'Reference standards for Smart Voicemail Router (SVR) operators, supervisors, and system administrators: callback SLA targets, audio intake rules, role permissions, and escalation contacts.',
-              'المرجع التشغيلي لمشغلي ومشرفي ومسؤولي نظام موجّه البريد الصوتي الذكي (SVR): مستهدفات مهلة المعاودة، معايير استقبال الصوت، صلاحيات الأدوار، وقنوات التصعيد.'
+              'Reference standards for SadaOps (Smart Voicemail Router) operators, supervisors, and system administrators: callback SLA targets, audio intake rules, role permissions, and escalation contacts.',
+              'المرجع التشغيلي لمشغلي ومشرفي ومسؤولي منصة SadaOps (موجّه البريد الصوتي الذكي): مستهدفات مهلة المعاودة، معايير استقبال الصوت، صلاحيات الأدوار، وقنوات التصعيد.'
             )}
           </p>
         </div>

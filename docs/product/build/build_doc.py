@@ -8,64 +8,65 @@ from pathlib import Path
 
 from docx.shared import Pt
 
-from build_lib import Spec
+from build_lib import HEAD_FONT, Spec
 from content1 import CH1, CH2, CH3, CH4, EXEC
 from content2 import CH5, CH6, CH7, CH8
 from content3 import APP_A, APP_B, APP_C, APP_D, CH9, CH10, CH11, CH12, CH13
 
 
-def add_front_matter(spec: Spec) -> None:
+def add_front_matter(spec: Spec, toc_anchor=False) -> None:
     spec.page_break()
-    spec.h2("Document Control")
+    control = spec.h2("Project Information")
+    for run in control.runs:
+        run.font.size = Pt(20)
     spec.p(
-        "This specification defines the production architecture, role hierarchy, self-improving agent workflows, "
-        "verification evidence and pilot acceptance criteria for SVR System."
+        "SadaOps is a multi-agent AI platform for Egyptian telecom customer care, developed as Smart Voicemail Router (SVR). "
+        "It transcribes Egyptian Arabic "
+        "voicemail, classifies and prioritizes cases, routes work across departments, and tracks response deadlines. Specialists "
+        "get case-specific guidance from Sada, the platform's AI assistant, and record outcomes. Supervisors monitor their queues and performance, while administrators "
+        "track service performance across departments. Resolved callbacks can inform guidance on future cases.",
+        after=14,
     )
-    spec.table(
-        "Document control metadata",
-        ["Field", "Value"],
-        [
-            ["Product Name", "SVR System (Smart Voicemail Router)"],
-            ["Document Type", "Product & Technical Specification"],
-            ["Version", "4.0 (Production Candidate Baseline)"],
-            ["Release Date", "5 December 2026"],
-            ["Target Market", "Telecom Customer Care Operations (Egypt)"],
-            ["Deployment Model", "Self-Hosted, Single-Tenant, Local-First AI"],
-            ["Runtime Baseline", "Cohere Arabic ASR INT8 + MARBERTv2 ONNX INT8 + Gemma 3 4B (Ollama) + PostgreSQL/pgvector"],
-            ["Status", "Submitted for Operator Review & Pilot Acceptance"],
-        ],
-        [4.8, 11.6],
-        first_col_bold=True,
+    spec.p(
+        "**Deployment**\nSelf-hosted, single-tenant deployment with local inference.",
+        after=12,
+    )
+    spec.p(
+        "**Technology stack**\nCohere Arabic ASR INT8, MARBERTv2 ONNX INT8, "
+        "Gemma 3 4B via Ollama, and PostgreSQL with pgvector.",
+        after=17,
     )
 
-    spec.h2("Revision History")
+    spec.h2("Project Team")
     spec.table(
-        "Document evolution summary",
-        ["Version", "Date", "Summary of major scope"],
+        None,
+        ["Team member", "Area of responsibility"],
         [
-            ["1.0", "18 Nov 2026", "Initial prototype architecture and voicemail routing concept"],
-            ["2.0", "28 Nov 2026", "Production PRD & deployment baseline: Cohere ASR INT8, MARBERTv2 ONNX seed 99, DPIA alignment, and fallback adjudication"],
-            ["3.0", "05 Dec 2026", "Four-department routing, SLA countdowns, workforce scorecards, callback studio, dual-speaker diarization, and strict RBAC"],
-            ["4.0", "05 Dec 2026", "Restored brand visual system, role-adapted AI workspace, multimodal Gemma 3 4B, System Performance dashboard & 6-station trace"],
+            ["Hazem Elerefy", "Training lead, dataset curation, model selection, and production platform architecture"],
+            ["Esraa Azzawy", "Dialectal speech and MARBERTv2 single-task text classification"],
+            ["Aya Shaaban", "ML infrastructure, evaluation harness, and quality gate verification"],
+            ["Ibthal Ahmed", "Priority scoring, telecom skill matrix, and callback routing"],
+            ["Ahmed Arafa", "Systems integration and end-to-end workflow validation"],
         ],
-        [2.0, 2.8, 11.6],
+        [5.4, 11.0],
         first_col_bold=True,
+        font=10.5,
+        row_padding=145,
     )
 
     spec.page_break()
-    toc_title = spec.p("**Table of Contents**", size=14.5, keep_next=True, after=5)
-    toc_title.paragraph_format.space_before = Pt(4)
-    spec.p("Page numbers below are synchronized with the rendered layout.", color=None, italic=True, size=9.5)
-    spec.toc()
+    spec.p("**Table of Contents**", size=23, keep_next=True, after=11, font_name=HEAD_FONT)
+    spec.toc(anchor=toc_anchor)
 
     spec.h2("Figure Index")
     spec.table(
-        "Architecture and verification figures included in this specification",
+        None,
         ["Figure", "Title"],
         [
             ["Figure 3.1", "The six stations of the case journey (intake to solved or closed)"],
             ["Figure 4.1", "Operating hierarchy: Operations Admin, four Department Supervisors, and specialists"],
-            ["Figure 6.1", "Self-improving callback learning loop (solved playbooks and follow-up anti-patterns)"],
+            ["Figure 4.2", "Sada, the SadaOps AI assistant"],
+            ["Figure 6.1", "Callback analysis and retrieval of prior outcomes"],
             ["Figure 7.1", "Six-layer self-hosted platform architecture"],
             ["Figure 7.2", "End-to-end identifier chain linking voicemail, ticket, call, report and memory"],
             ["Figure 9.1", "Deployed ONNX INT8 vs PyTorch FP32 MARBERTv2 (seed 99) validation macro-F1 versus release gates"],
@@ -118,6 +119,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("fig_dir", help="Directory containing generated PNG figures")
     parser.add_argument("--no-pdf", action="store_true", help="Skip Microsoft Word COM PDF export")
+    parser.add_argument("--output-dir", type=Path, help="Write the document to a separate directory")
+    parser.add_argument("--toc-anchor", action="store_true", help="Mark the contents location for an external renderer")
     args = parser.parse_args()
 
     build_dir = Path(__file__).resolve().parent
@@ -127,33 +130,29 @@ def main() -> None:
     if not logo_path.exists():
         raise FileNotFoundError(f"Logo not found: {logo_path}")
 
-    docx_path = product_dir / "SVR_System_Product_and_Technical_Specification.docx"
-    pdf_path = product_dir / "SVR_System_Product_and_Technical_Specification.pdf"
+    output_dir = args.output_dir or product_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    docx_path = output_dir / "SVR_System_Product_and_Technical_Specification.docx"
+    pdf_path = docx_path.with_suffix(".pdf")
 
     spec = Spec(
-        title="Product & Technical Specification",
-        running_title="SVR SYSTEM  |  AI-AUTOMATED TELECOM CARE OPERATIONS PLATFORM",
-        version="4.0",
+        title="SadaOps | Product and Technical Specification",
+        running_title="SADAOPS",
         fig_dir=args.fig_dir,
     )
     spec.header_footer(spec.doc.sections[0])
 
     spec.cover(
         logo_path=logo_path,
-        title="AI-Automated Telecom Care\nOperations Platform",
-        subtitle="Product & Technical Specification  |  Egyptian Arabic Voicemail Intelligence, Multi-Agent Copilot & Performance Governance",
-        tagline="From raw customer voicemail to resolved case, organizational memory, and full management visibility.",
-        meta_rows=[
-            ("Product", "SVR System (Smart Voicemail Router)"),
-            ("Release", "Version 4.0 (Production Candidate)"),
-            ("Date", "5 December 2026"),
-            ("Target Domain", "Egyptian Telecommunications Customer Care"),
-            ("Deployment", "Self-Hosted, Single-Tenant, Local-First AI (6 GB GPU / CPU)"),
-            ("Security & Privacy", "Fernet Audio Encryption, Loopback AI, Egyptian Law 151/2020 Alignment"),
-        ],
+        title="SadaOps",
+        project_name="Multi-Agent AI Platform for Telecom Customer Care",
+        subtitle="Automated case routing, role-based copilots, and service performance monitoring",
+        document_type="Product and Technical Specification",
+        team="SadaOps Engineering Team",
+        date="5 December 2026",
     )
 
-    add_front_matter(spec)
+    add_front_matter(spec, toc_anchor=args.toc_anchor)
 
     for section in (
         EXEC,
